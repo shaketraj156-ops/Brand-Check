@@ -7,24 +7,27 @@ import {
   ArrowRight,
   Activity,
 } from 'lucide-react';
-import toast from 'react-hot-toast';
 import api from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { LoadingRegion, Skeleton } from '../components/Skeleton';
+import { EmptyState, ErrorState } from '../components/StatePanel';
 
 export default function AnalyticsPage() {
   const { currentWorkspace } = useAuth();
   const [analytics, setAnalytics] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
   const fetchAnalytics = async () => {
     try {
       setLoading(true);
+      setError(null);
       const res = await api.get('/workspaces/analytics');
       if (res.data?.status === 'success') {
         setAnalytics(res.data.data);
       }
     } catch (err) {
-      toast.error(err.response?.data?.error?.message || 'Failed to load analytics');
+      setError(err.response?.data?.error?.message || 'Failed to load analytics');
     } finally {
       setLoading(false);
     }
@@ -48,11 +51,14 @@ export default function AnalyticsPage() {
 
   const totalFindings = summary.totalFindings || 0;
   const avgScore = summary.avgComplianceScore ?? 100;
+  // The API reports 100% when there is nothing to measure, so say that instead.
+  const resolutions = breakdowns?.resolutionCounts || {};
+  const hasDecisions = (resolutions.ACCEPTED || 0) + (resolutions.DISMISSED || 0) > 0;
 
   const getScoreHealth = (score) => {
-    if (score >= 85) return { label: 'Optimal', color: 'text-[#1c3822]', bg: 'bg-[#d4ff32]' };
+    if (score >= 85) return { label: 'Optimal', color: 'text-brand-forest', bg: 'bg-brand-lime' };
     if (score >= 65) return { label: 'Moderate', color: 'text-amber-800', bg: 'bg-amber-400' };
-    return { label: 'At Risk', color: 'text-[#c2410c]', bg: 'bg-[#f07153]' };
+    return { label: 'At Risk', color: 'text-brand-coralInk', bg: 'bg-brand-coral' };
   };
 
   const health = getScoreHealth(avgScore);
@@ -63,15 +69,15 @@ export default function AnalyticsPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#d8e6db] bg-[#eef5ee] px-3 py-1 text-xs font-bold text-[#1c3822]">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-sage bg-brand-sageLight px-3 py-1 text-xs font-bold text-brand-forest">
               <TrendingUp size={13} />
               Insights &amp; Analytics
             </span>
-            <span className="text-xs font-medium text-slate-500">
-              Workspace: <strong className="text-[#0f140f]">{currentWorkspace?.name}</strong>
+            <span className="text-xs font-medium text-slate-600">
+              Workspace: <strong className="text-brand-obsidian">{currentWorkspace?.name}</strong>
             </span>
           </div>
-          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-[#0f140f] sm:text-3xl">
+          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-brand-obsidian sm:text-3xl">
             Brand Compliance Analytics &amp; Insights
           </h1>
           <p className="mt-1 text-sm text-slate-600">
@@ -82,76 +88,111 @@ export default function AnalyticsPage() {
         <button
           onClick={fetchAnalytics}
           disabled={loading}
-          className="inline-flex items-center gap-2 rounded-xl border border-[#e4e8dc] bg-white px-3.5 py-2 text-xs font-bold text-[#0f140f] shadow-xs transition hover:bg-[#fbfcf8] disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-xl border border-brand-line bg-white px-3.5 py-2 text-xs font-bold text-brand-obsidian shadow-xs transition hover:bg-brand-paper disabled:opacity-50"
         >
           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
           <span>Refresh Metrics</span>
         </button>
       </div>
 
-      {loading ? (
-        <div className="rounded-3xl border border-[#e4e8dc] bg-white p-16 text-center shadow-xs">
-          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-[#0f140f] border-t-[#d4ff32]" />
-          <p className="mt-3 text-xs text-slate-500">Aggregating workspace analytics...</p>
-        </div>
+      {error ? (
+        <ErrorState title="Analytics could not be loaded" message={error} onRetry={fetchAnalytics} />
+      ) : !analytics ? (
+        <LoadingRegion label="Loading workspace analytics" className="space-y-6">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[0, 1, 2, 3].map((card) => (
+              <div key={card} className="rounded-3xl border border-brand-line bg-white p-5">
+                <Skeleton className="h-3 w-2/3" />
+                <Skeleton className="mt-4 h-8 w-20" />
+                <Skeleton className="mt-4 h-2 w-full" />
+              </div>
+            ))}
+          </div>
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <Skeleton className="h-64 w-full rounded-3xl" />
+            <Skeleton className="h-64 w-full rounded-3xl" />
+          </div>
+        </LoadingRegion>
+      ) : !summary.totalDrafts ? (
+        <EmptyState
+          icon={TrendingUp}
+          title="No drafts to measure yet"
+          action={
+            <NavLink
+              to="/drafts"
+              className="inline-flex items-center gap-2 rounded-xl bg-brand-lime px-4 py-2 text-sm font-bold text-brand-obsidian shadow-xs hover:bg-brand-limeHover"
+            >
+              Go to drafts
+            </NavLink>
+          }
+        >
+          Scores, findings and approvals appear here once your team creates and checks drafts.
+        </EmptyState>
       ) : (
         <>
           {/* Top 4 KPI Metrics */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-3xl border border-[#e4e8dc] bg-white p-5 shadow-xs">
+            <div className="rounded-3xl border border-brand-line bg-white p-5 shadow-xs">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Workspace Health</span>
+                <span className="text-xs font-bold uppercase tracking-wider text-brand-muted">Workspace Health</span>
                 <span className={`text-xs font-bold ${health.color}`}>{health.label}</span>
               </div>
               <div className="mt-2 flex items-baseline gap-2">
-                <span className="text-3xl font-extrabold text-[#0f140f]">{avgScore}%</span>
+                <span className="text-3xl font-extrabold text-brand-obsidian">{avgScore}%</span>
               </div>
-              <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-[#eef5ee]">
+              <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-brand-sageLight">
                 <div
                   className={`h-full transition-all duration-500 ${health.bg}`}
                   style={{ width: `${avgScore}%` }}
                 />
               </div>
+              {avgScore === 100 && totalFindings === 0 && (
+                <p className="mt-2 text-[11px] text-brand-muted">
+                  No findings recorded. Also shows 100% before the first check.
+                </p>
+              )}
             </div>
 
-            <div className="rounded-3xl border border-[#e4e8dc] bg-white p-5 shadow-xs">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Total Drafts Created</span>
+            <div className="rounded-3xl border border-brand-line bg-white p-5 shadow-xs">
+              <span className="text-xs font-bold uppercase tracking-wider text-brand-muted">Total Drafts Created</span>
               <div className="mt-2 flex items-baseline gap-2">
-                <span className="text-3xl font-extrabold text-[#0f140f]">
+                <span className="text-3xl font-extrabold text-brand-obsidian">
                   {summary.totalDrafts || 0}
                 </span>
-                <span className="text-xs font-bold text-[#1c3822]">
+                <span className="text-xs font-bold text-brand-forest">
                   {summary.approvedDrafts || 0} approved
                 </span>
               </div>
-              <p className="mt-2 text-[11px] text-slate-400">
+              <p className="mt-2 text-[11px] text-brand-muted">
                 {summary.pendingReview || 0} in review queue
               </p>
             </div>
 
-            <div className="rounded-3xl border border-[#e4e8dc] bg-white p-5 shadow-xs">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">AI Correction Acceptance</span>
+            <div className="rounded-3xl border border-brand-line bg-white p-5 shadow-xs">
+              <span className="text-xs font-bold uppercase tracking-wider text-brand-muted">AI Correction Acceptance</span>
               <div className="mt-2 flex items-baseline gap-2">
-                <span className="text-3xl font-extrabold text-[#0f140f]">
-                  {summary.acceptanceRate || 100}%
+                <span className="text-3xl font-extrabold text-brand-obsidian">
+                  {hasDecisions ? `${summary.acceptanceRate ?? 0}%` : '–'}
                 </span>
               </div>
-              <p className="mt-2 text-[11px] text-slate-400">
-                Human-in-the-loop suggestion approval rate
+              <p className="mt-2 text-[11px] text-brand-muted">
+                {hasDecisions
+                  ? 'Share of decided suggestions that people accepted'
+                  : 'No suggestions accepted or dismissed yet'}
               </p>
             </div>
 
-            <div className="rounded-3xl border border-[#e4e8dc] bg-white p-5 shadow-xs">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Active Brand Rules</span>
+            <div className="rounded-3xl border border-brand-line bg-white p-5 shadow-xs">
+              <span className="text-xs font-bold uppercase tracking-wider text-brand-muted">Active Brand Rules</span>
               <div className="mt-2 flex items-baseline gap-2">
-                <span className="text-3xl font-extrabold text-[#0f140f]">
+                <span className="text-3xl font-extrabold text-brand-obsidian">
                   {summary.approvedRules || 0}
                 </span>
-                <span className="text-xs text-slate-400">
+                <span className="text-xs text-brand-muted">
                   of {summary.totalRules || 0} total
                 </span>
               </div>
-              <p className="mt-2 text-[11px] text-slate-400">
+              <p className="mt-2 text-[11px] text-brand-muted">
                 Verified guidelines enforced by AI service
               </p>
             </div>
@@ -160,15 +201,15 @@ export default function AnalyticsPage() {
           {/* Middle Row: Content Pipeline Funnel & Violations */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* Draft Pipeline Status Breakdown (6 Cols) */}
-            <div className="rounded-3xl border border-[#e4e8dc] bg-white p-6 shadow-xs lg:col-span-6">
+            <div className="rounded-3xl border border-brand-line bg-white p-6 shadow-xs lg:col-span-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-base font-extrabold text-[#0f140f]">Content Pipeline Funnel</h3>
-                  <p className="text-xs text-slate-500">Distribution of drafts across lifecycle stages</p>
+                  <h2 className="text-base font-extrabold text-brand-obsidian">Content Pipeline Funnel</h2>
+                  <p className="text-xs text-brand-muted">Distribution of drafts across lifecycle stages</p>
                 </div>
                 <NavLink
                   to="/drafts"
-                  className="inline-flex items-center gap-1 text-xs font-bold text-[#0f140f] hover:underline"
+                  className="inline-flex items-center gap-1 text-xs font-bold text-brand-obsidian hover:underline"
                 >
                   <span>View Drafts</span>
                   <ArrowRight size={13} />
@@ -181,13 +222,13 @@ export default function AnalyticsPage() {
                     label: 'Approved Content',
                     key: 'APPROVED',
                     count: statusCounts.APPROVED,
-                    color: 'bg-[#1c3822]',
+                    color: 'bg-brand-forest',
                   },
                   {
                     label: 'Under Review',
                     key: 'IN_REVIEW',
                     count: statusCounts.IN_REVIEW,
-                    color: 'bg-[#f07153]',
+                    color: 'bg-brand-coral',
                   },
                   {
                     label: 'Changes Requested',
@@ -209,13 +250,13 @@ export default function AnalyticsPage() {
                   return (
                     <div key={item.key} className="space-y-1.5">
                       <div className="flex items-center justify-between text-xs">
-                        <span className="font-bold text-[#0f140f]">{item.label}</span>
+                        <span className="font-bold text-brand-obsidian">{item.label}</span>
                         <div className="flex items-center gap-2">
-                          <span className="font-extrabold text-[#0f140f]">{item.count}</span>
-                          <span className="text-[11px] text-slate-400">({pct}%)</span>
+                          <span className="font-extrabold text-brand-obsidian">{item.count}</span>
+                          <span className="text-[11px] text-brand-muted">({pct}%)</span>
                         </div>
                       </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-[#fbfcf8] border border-[#e4e8dc]">
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-brand-paper border border-brand-line">
                         <div
                           className={`h-full transition-all duration-500 ${item.color}`}
                           style={{ width: `${pct}%` }}
@@ -228,14 +269,14 @@ export default function AnalyticsPage() {
             </div>
 
             {/* Top Brand Deviations & Severity (6 Cols) */}
-            <div className="rounded-3xl border border-[#e4e8dc] bg-white p-6 shadow-xs lg:col-span-6">
+            <div className="rounded-3xl border border-brand-line bg-white p-6 shadow-xs lg:col-span-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-base font-extrabold text-[#0f140f]">Top Guideline Deviations</h3>
-                  <p className="text-xs text-slate-500">Most frequent rule categories flagged by AI</p>
+                  <h2 className="text-base font-extrabold text-brand-obsidian">Top Guideline Deviations</h2>
+                  <p className="text-xs text-brand-muted">Most frequent rule categories flagged by AI</p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="rounded-full border border-[#f07153]/40 bg-[#fef2ee] px-2.5 py-0.5 text-[10px] font-bold text-[#c2410c]">
+                  <span className="rounded-full border border-brand-coral/40 bg-brand-coralWash px-2.5 py-0.5 text-[10px] font-bold text-brand-coralInk">
                     {severityCounts.ERROR} Critical
                   </span>
                   <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[10px] font-bold text-amber-900">
@@ -246,10 +287,10 @@ export default function AnalyticsPage() {
 
               <div className="mt-6 space-y-4">
                 {topViolations.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-[#e4e8dc] p-8 text-center text-xs text-slate-500">
-                    <CheckCircle2 size={24} className="mx-auto text-[#1c3822]" />
-                    <p className="mt-2 font-bold text-[#0f140f]">No rule violations recorded</p>
-                    <p className="mt-0.5 text-[11px] text-slate-400">
+                  <div className="rounded-2xl border border-dashed border-brand-line p-8 text-center text-xs text-brand-muted">
+                    <CheckCircle2 size={24} className="mx-auto text-brand-forest" />
+                    <p className="mt-2 font-bold text-brand-obsidian">No rule violations recorded</p>
+                    <p className="mt-0.5 text-[11px] text-brand-muted">
                       Drafts checked against brand rules will populate category insights here.
                     </p>
                   </div>
@@ -260,14 +301,14 @@ export default function AnalyticsPage() {
                     return (
                       <div key={v.category} className="space-y-1.5">
                         <div className="flex items-center justify-between text-xs">
-                          <span className="font-bold text-[#0f140f]">{v.category}</span>
-                          <span className="text-slate-500 font-semibold">
+                          <span className="font-bold text-brand-obsidian">{v.category}</span>
+                          <span className="text-brand-muted font-semibold">
                             {v.count} finding{v.count !== 1 ? 's' : ''} ({pct}%)
                           </span>
                         </div>
-                        <div className="h-2 w-full overflow-hidden rounded-full bg-[#fbfcf8] border border-[#e4e8dc]">
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-brand-paper border border-brand-line">
                           <div
-                            className="h-full bg-[#0f140f] transition-all duration-500"
+                            className="h-full bg-brand-obsidian transition-all duration-500"
                             style={{ width: `${pct}%` }}
                           />
                         </div>
@@ -280,38 +321,38 @@ export default function AnalyticsPage() {
           </div>
 
           {/* Bottom Row: Audit Activity Feed */}
-          <div className="rounded-3xl border border-[#e4e8dc] bg-white p-6 shadow-xs">
-            <div className="flex items-center justify-between border-b border-[#e4e8dc] pb-4">
+          <div className="rounded-3xl border border-brand-line bg-white p-6 shadow-xs">
+            <div className="flex items-center justify-between border-b border-brand-line pb-4">
               <div className="flex items-center gap-2">
-                <span className="grid h-7 w-7 place-items-center rounded-lg bg-[#0f140f] text-[#d4ff32]">
+                <span className="grid h-7 w-7 place-items-center rounded-lg bg-brand-obsidian text-brand-lime">
                   <Activity size={16} />
                 </span>
-                <h3 className="text-base font-extrabold text-[#0f140f]">Recent Workspace Activity Log</h3>
+                <h2 className="text-base font-extrabold text-brand-obsidian">Recent Workspace Activity Log</h2>
               </div>
-              <span className="text-xs font-semibold text-slate-400">Immutable audit records</span>
+              <span className="text-xs font-semibold text-brand-muted">Latest 10 events</span>
             </div>
 
             <div className="mt-4 divide-y divide-slate-100">
               {recentActivity.length === 0 ? (
-                <p className="py-6 text-center text-xs text-slate-400">No activity recorded yet.</p>
+                <p className="py-6 text-center text-xs text-brand-muted">No activity recorded yet.</p>
               ) : (
                 recentActivity.map((event) => (
                   <div key={event.id} className="flex items-center justify-between py-3 text-xs">
                     <div className="flex items-center gap-3">
-                      <span className="grid h-8 w-8 place-items-center rounded-full bg-[#0f140f] text-[11px] font-bold text-[#d4ff32]">
+                      <span className="grid h-8 w-8 place-items-center rounded-full bg-brand-obsidian text-[11px] font-bold text-brand-lime">
                         {event.actor?.name?.slice(0, 2).toUpperCase() || 'SY'}
                       </span>
                       <div>
                         <p className="font-medium text-slate-700">
-                          <strong className="text-[#0f140f]">{event.actor?.name || 'User'}</strong>{' '}
-                          performed <span className="rounded bg-[#fbfcf8] border border-[#e4e8dc] px-1.5 py-0.5 font-mono text-xs font-bold text-[#0f140f]">{event.action}</span>
+                          <strong className="text-brand-obsidian">{event.actor?.name || 'User'}</strong>{' '}
+                          performed <span className="rounded bg-brand-paper border border-brand-line px-1.5 py-0.5 font-mono text-xs font-bold text-brand-obsidian">{event.action}</span>
                         </p>
-                        <p className="text-[11px] text-slate-400">
+                        <p className="text-[11px] text-brand-muted">
                           Target: {event.entityType} ({event.entityId?.slice(0, 8)}...)
                         </p>
                       </div>
                     </div>
-                    <span className="text-[11px] font-semibold text-slate-400">
+                    <span className="text-[11px] font-semibold text-brand-muted">
                       {new Date(event.createdAt).toLocaleTimeString([], {
                         hour: '2-digit',
                         minute: '2-digit',

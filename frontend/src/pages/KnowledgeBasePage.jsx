@@ -11,14 +11,15 @@ import {
   Edit2,
   Filter,
   Search,
-  Sparkles,
   AlertCircle,
   Check,
-  X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import api from '../lib/api';
+import Modal, { ConfirmDialog } from '../components/Modal';
+import { SkeletonCards, StatValue } from '../components/Skeleton';
+import { EmptyState, ErrorState } from '../components/StatePanel';
 
 const KNOWLEDGE_TYPES = [
   { value: 'ALL', label: 'All Categories' },
@@ -34,14 +35,14 @@ const KNOWLEDGE_TYPES = [
 ];
 
 const TYPE_STYLES = {
-  RULE: 'border-[#d8e6db] bg-[#eef5ee] text-[#1c3822]',
-  TONE: 'border-[#d4ff32]/60 bg-[#0f140f] text-[#d4ff32]',
-  TERM_APPROVED: 'border-[#d8e6db] bg-[#eef5ee] text-[#1c3822]',
-  TERM_BANNED: 'border-[#f07153]/40 bg-[#fef2ee] text-[#c2410c]',
+  RULE: 'border-brand-sage bg-brand-sageLight text-brand-forest',
+  TONE: 'border-brand-lime/60 bg-brand-obsidian text-brand-lime',
+  TERM_APPROVED: 'border-brand-sage bg-brand-sageLight text-brand-forest',
+  TERM_BANNED: 'border-brand-coral/40 bg-brand-coralWash text-brand-coralInk',
   FACT: 'border-slate-200 bg-slate-100 text-slate-800',
   CLAIM: 'border-amber-300 bg-amber-50 text-amber-900',
-  VISUAL: 'border-[#212a22] bg-[#0f140f] text-white',
-  ACCESSIBILITY: 'border-[#d8e6db] bg-[#eef5ee] text-[#1c3822]',
+  VISUAL: 'border-brand-charcoal bg-brand-obsidian text-white',
+  ACCESSIBILITY: 'border-brand-sage bg-brand-sageLight text-brand-forest',
   DISCLOSURE: 'border-slate-200 bg-slate-100 text-slate-700',
 };
 
@@ -53,6 +54,9 @@ export default function KnowledgeBasePage() {
   const [items, setItems] = useState([]);
   const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState(null);
+  const [pendingDelete, setPendingDelete] = useState(null); // ConfirmDialog props
 
   // Filters
   const [selectedType, setSelectedType] = useState('ALL');
@@ -82,6 +86,7 @@ export default function KnowledgeBasePage() {
   const fetchData = async () => {
     try {
       setLoading(true);
+      setError(null);
       const params = {};
       if (selectedType !== 'ALL') params.type = selectedType;
       if (isAdmin && selectedStatus !== 'ALL') params.status = selectedStatus;
@@ -94,9 +99,11 @@ export default function KnowledgeBasePage() {
         const docsRes = await api.get('/brand-documents');
         setDocuments(docsRes.data?.data?.documents || []);
       }
+      setLoaded(true);
     } catch (err) {
       console.error('Failed to load knowledge base:', err);
-      toast.error('Failed to load knowledge base items');
+      setLoaded(false);
+      setError(err.response?.data?.error?.message || 'Failed to load knowledge base items');
     } finally {
       setLoading(false);
     }
@@ -182,7 +189,6 @@ export default function KnowledgeBasePage() {
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm('Are you sure you want to delete this rule?')) return;
     try {
       await api.delete(`/knowledge/${id}`);
       toast.success('Rule deleted');
@@ -246,7 +252,6 @@ export default function KnowledgeBasePage() {
   };
 
   const handleDeleteDoc = async (docId) => {
-    if (!window.confirm('Delete this document and all linked rules?')) return;
     try {
       await api.delete(`/brand-documents/${docId}`);
       toast.success('Document deleted');
@@ -254,6 +259,16 @@ export default function KnowledgeBasePage() {
     } catch (_err) {
       toast.error('Failed to delete document');
     }
+  };
+
+  const defaultStatus = isAdmin ? 'ALL' : 'APPROVED';
+  const hasFilters =
+    selectedType !== 'ALL' || selectedStatus !== defaultStatus || searchQuery.trim() !== '';
+
+  const clearFilters = () => {
+    setSelectedType('ALL');
+    setSelectedStatus(defaultStatus);
+    setSearchQuery('');
   };
 
   const draftCount = items.filter((i) => i.status === 'DRAFT').length;
@@ -265,11 +280,11 @@ export default function KnowledgeBasePage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <span className="rounded-md border border-[#d8e6db] bg-[#eef5ee] px-2.5 py-0.5 text-xs font-bold text-[#1c3822]">
+            <span className="rounded-md border border-brand-sage bg-brand-sageLight px-2.5 py-0.5 text-xs font-bold text-brand-forest">
               Brand Governance
             </span>
           </div>
-          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-[#0f140f] sm:text-3xl">
+          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-brand-obsidian sm:text-3xl">
             Brand Knowledge Base
           </h1>
           <p className="mt-1 text-sm text-slate-600">
@@ -293,7 +308,7 @@ export default function KnowledgeBasePage() {
                 });
                 setShowCreateModal(true);
               }}
-              className="inline-flex items-center gap-2 rounded-xl border border-[#e4e8dc] bg-white px-4 py-2.5 text-xs font-bold text-[#0f140f] shadow-xs transition hover:bg-[#fbfcf8] focus:outline-none"
+              className="inline-flex items-center gap-2 rounded-xl border border-brand-line bg-white px-4 py-2.5 text-xs font-bold text-brand-obsidian shadow-xs transition hover:bg-brand-paper focus:outline-none"
             >
               <Plus size={16} />
               <span>Add Rule Manually</span>
@@ -303,7 +318,7 @@ export default function KnowledgeBasePage() {
                 setActiveTab('documents');
                 if (fileInputRef.current) fileInputRef.current.click();
               }}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#d4ff32] px-4 py-2.5 text-xs font-bold text-[#0f140f] shadow-xs transition hover:bg-[#bfe818] focus:outline-none active:scale-[0.98]"
+              className="inline-flex items-center gap-2 rounded-xl bg-brand-lime px-4 py-2.5 text-xs font-bold text-brand-obsidian shadow-xs transition hover:bg-brand-limeHover focus:outline-none active:scale-[0.98]"
             >
               <Upload size={16} />
               <span>Upload Document</span>
@@ -315,109 +330,135 @@ export default function KnowledgeBasePage() {
       {/* Stats Cards (Admin only) */}
       {isAdmin && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-3xl border border-[#e4e8dc] bg-white p-5 shadow-xs">
+          <div className="rounded-3xl border border-brand-line bg-white p-5 shadow-xs">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Total Rules &amp; Facts</span>
-              <span className="grid h-8 w-8 place-items-center rounded-xl bg-[#0f140f] text-[#d4ff32]">
+              <span className="text-xs font-bold uppercase tracking-wider text-brand-muted">Total Rules &amp; Facts</span>
+              <span className="grid h-8 w-8 place-items-center rounded-xl bg-brand-obsidian text-brand-lime">
                 <BookOpen size={16} />
               </span>
             </div>
-            <p className="mt-2 text-2xl font-extrabold text-[#0f140f]">{items.length}</p>
-            <p className="mt-1 text-xs text-slate-400">In this workspace</p>
+            <div className="mt-2 text-2xl font-extrabold text-brand-obsidian">
+              <StatValue loading={loading && !loaded} value={loaded ? items.length : null} />
+            </div>
+            <p className="mt-1 text-xs text-brand-muted">In this workspace</p>
           </div>
 
-          <div className="rounded-3xl border border-[#e4e8dc] bg-white p-5 shadow-xs">
+          <div className="rounded-3xl border border-brand-line bg-white p-5 shadow-xs">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Pending Review</span>
-              <span className="grid h-8 w-8 place-items-center rounded-xl bg-[#fef2ee] text-[#f07153]">
+              <span className="text-xs font-bold uppercase tracking-wider text-brand-muted">Pending Review</span>
+              <span className="grid h-8 w-8 place-items-center rounded-xl bg-brand-coralWash text-brand-coralInk">
                 <Clock size={16} />
               </span>
             </div>
-            <p className="mt-2 text-2xl font-extrabold text-[#f07153]">{draftCount}</p>
-            <p className="mt-1 text-xs text-slate-400">Needs human approval</p>
+            <div className="mt-2 text-2xl font-extrabold text-brand-coralInk">
+              <StatValue loading={loading && !loaded} value={loaded ? draftCount : null} />
+            </div>
+            <p className="mt-1 text-xs text-brand-muted">Needs human approval</p>
           </div>
 
-          <div className="rounded-3xl border border-[#e4e8dc] bg-white p-5 shadow-xs">
+          <div className="rounded-3xl border border-brand-line bg-white p-5 shadow-xs">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Live &amp; Approved</span>
-              <span className="grid h-8 w-8 place-items-center rounded-xl bg-[#eef5ee] text-[#1c3822]">
+              <span className="text-xs font-bold uppercase tracking-wider text-brand-muted">Live &amp; Approved</span>
+              <span className="grid h-8 w-8 place-items-center rounded-xl bg-brand-sageLight text-brand-forest">
                 <CheckCircle2 size={16} />
               </span>
             </div>
-            <p className="mt-2 text-2xl font-extrabold text-[#1c3822]">{approvedCount}</p>
-            <p className="mt-1 text-xs text-slate-400">Active for creators</p>
+            <div className="mt-2 text-2xl font-extrabold text-brand-forest">
+              <StatValue loading={loading && !loaded} value={loaded ? approvedCount : null} />
+            </div>
+            <p className="mt-1 text-xs text-brand-muted">Active for creators</p>
           </div>
 
-          <div className="rounded-3xl border border-[#e4e8dc] bg-white p-5 shadow-xs">
+          <div className="rounded-3xl border border-brand-line bg-white p-5 shadow-xs">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Source Documents</span>
-              <span className="grid h-8 w-8 place-items-center rounded-xl bg-[#0f140f] text-[#d4ff32]">
+              <span className="text-xs font-bold uppercase tracking-wider text-brand-muted">Source Documents</span>
+              <span className="grid h-8 w-8 place-items-center rounded-xl bg-brand-obsidian text-brand-lime">
                 <FileText size={16} />
               </span>
             </div>
-            <p className="mt-2 text-2xl font-extrabold text-[#0f140f]">{documents.length}</p>
-            <p className="mt-1 text-xs text-slate-400">PDF, DOCX, PPTX</p>
+            <div className="mt-2 text-2xl font-extrabold text-brand-obsidian">
+              <StatValue loading={loading && !loaded} value={loaded ? documents.length : null} />
+            </div>
+            <p className="mt-1 text-xs text-brand-muted">PDF, DOCX, PPTX</p>
           </div>
         </div>
       )}
 
       {/* Tabs (Admin only) */}
       {isAdmin && (
-        <div className="flex border-b border-[#e4e8dc]">
+        <div className="flex border-b border-brand-line">
           <button
+            type="button"
+            aria-pressed={activeTab === 'rules'}
             onClick={() => setActiveTab('rules')}
             className={`border-b-2 px-5 py-3 text-sm font-bold transition ${
               activeTab === 'rules'
-                ? 'border-[#0f140f] text-[#0f140f]'
-                : 'border-transparent text-slate-500 hover:text-[#0f140f]'
+                ? 'border-brand-obsidian text-brand-obsidian'
+                : 'border-transparent text-brand-muted hover:text-brand-obsidian'
             }`}
           >
-            Guidelines &amp; Rules ({items.length})
+            Guidelines &amp; Rules{loaded && ` (${items.length})`}
           </button>
           <button
+            type="button"
+            aria-pressed={activeTab === 'documents'}
             onClick={() => setActiveTab('documents')}
             className={`flex items-center gap-2 border-b-2 px-5 py-3 text-sm font-bold transition ${
               activeTab === 'documents'
-                ? 'border-[#0f140f] text-[#0f140f]'
-                : 'border-transparent text-slate-500 hover:text-[#0f140f]'
+                ? 'border-brand-obsidian text-brand-obsidian'
+                : 'border-transparent text-brand-muted hover:text-brand-obsidian'
             }`}
           >
-            <span>Uploaded Documents ({documents.length})</span>
+            <span>Uploaded Documents{loaded && ` (${documents.length})`}</span>
             {uploading && (
-              <span className="inline-block h-2 w-2 animate-ping rounded-full bg-[#d4ff32]" />
+              <span className="inline-block h-2 w-2 animate-ping rounded-full bg-brand-lime" />
             )}
           </button>
         </div>
+      )}
+
+      {/* Always mounted, so Upload Document works from either tab. */}
+      {isAdmin && (
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".pdf,.docx,.pptx,.txt,.md"
+          aria-label="Brand document"
+          onChange={(e) => handleFileUpload(e.target.files[0])}
+          className="hidden"
+        />
       )}
 
       {/* TAB 1: GUIDELINES & RULES */}
       {activeTab === 'rules' && (
         <div className="space-y-6">
           {/* Filter Bar */}
-          <div className="flex flex-col gap-4 rounded-3xl border border-[#e4e8dc] bg-white p-4 shadow-xs lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-col gap-4 rounded-3xl border border-brand-line bg-white p-4 shadow-xs lg:flex-row lg:items-center lg:justify-between">
             {/* Search */}
             <div className="relative min-w-[240px] flex-1">
               <Search
                 size={16}
-                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-brand-muted"
               />
               <input
                 type="text"
+                aria-label="Search brand knowledge"
                 placeholder="Search rules, banned words, or claims..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full rounded-xl border border-[#e4e8dc] bg-[#fbfcf8] py-2 pl-9 pr-4 text-xs text-[#0f140f] placeholder-slate-400 outline-none transition focus:border-[#0f140f] focus:bg-white"
+                className="w-full rounded-xl border border-brand-line bg-brand-paper py-2 pl-9 pr-4 text-xs text-brand-obsidian placeholder-slate-500 outline-none transition focus:border-brand-obsidian focus:bg-white"
               />
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
               {/* Category Filter */}
               <div className="flex items-center gap-2">
-                <Filter size={14} className="text-slate-400" />
+                <Filter size={14} className="text-brand-muted" />
                 <select
                   value={selectedType}
+                  aria-label="Filter by category"
                   onChange={(e) => setSelectedType(e.target.value)}
-                  className="rounded-xl border border-[#e4e8dc] bg-white px-3 py-2 text-xs font-semibold text-[#0f140f] outline-none focus:border-[#0f140f]"
+                  className="rounded-xl border border-brand-line bg-white px-3 py-2 text-xs font-semibold text-brand-obsidian outline-none focus:border-brand-obsidian"
                 >
                   {KNOWLEDGE_TYPES.map((t) => (
                     <option key={t.value} value={t.value}>
@@ -431,8 +472,9 @@ export default function KnowledgeBasePage() {
               {isAdmin && (
                 <select
                   value={selectedStatus}
+                  aria-label="Filter by status"
                   onChange={(e) => setSelectedStatus(e.target.value)}
-                  className="rounded-xl border border-[#e4e8dc] bg-white px-3 py-2 text-xs font-semibold text-[#0f140f] outline-none focus:border-[#0f140f]"
+                  className="rounded-xl border border-brand-line bg-white px-3 py-2 text-xs font-semibold text-brand-obsidian outline-none focus:border-brand-obsidian"
                 >
                   <option value="ALL">All Statuses</option>
                   <option value="DRAFT">Pending Approval (DRAFT)</option>
@@ -463,7 +505,7 @@ export default function KnowledgeBasePage() {
                   <button
                     onClick={handleBulkApprove}
                     disabled={bulkApproving}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#0f140f] px-3.5 py-1 font-bold text-[#d4ff32] shadow-xs hover:bg-[#1a231b] disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-brand-obsidian px-3.5 py-1 font-bold text-brand-lime shadow-xs hover:bg-brand-obsidianHover disabled:opacity-50"
                   >
                     <Check size={14} />
                     <span>Approve Selected ({selectedIds.size})</span>
@@ -474,37 +516,58 @@ export default function KnowledgeBasePage() {
           )}
 
           {/* Items Grid */}
-          {loading ? (
-            <div className="flex items-center justify-center py-16 text-xs text-slate-400">
-              Loading brand knowledge base...
-            </div>
+          {loading && !loaded ? (
+            <SkeletonCards
+              label="Loading brand knowledge"
+              count={6}
+              className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+            />
+          ) : error ? (
+            <ErrorState
+              title="Brand knowledge could not be loaded"
+              message={error}
+              onRetry={fetchData}
+            />
+          ) : items.length === 0 && hasFilters ? (
+            <EmptyState
+              icon={Search}
+              title="No items match"
+              action={
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="rounded-xl border border-brand-line bg-white px-4 py-2 text-sm font-bold text-brand-obsidian hover:bg-brand-sageLight"
+                >
+                  Clear search and filters
+                </button>
+              }
+            >
+              Try another search, category or status.
+            </EmptyState>
           ) : items.length === 0 ? (
-            <div className="rounded-3xl border border-dashed border-[#e4e8dc] bg-white p-12 text-center shadow-xs">
-              <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-[#0f140f] text-[#d4ff32]">
-                <Sparkles size={24} />
-              </div>
-              <h3 className="mt-4 text-base font-bold text-[#0f140f]">
-                No knowledge items found
-              </h3>
-              <p className="mx-auto mt-1 max-w-sm text-xs text-slate-500 leading-relaxed">
-                {isAdmin
-                  ? 'Upload a brand guideline PDF/Word doc or click "Add Rule Manually" to create your first brand guideline.'
-                  : 'No approved brand guidelines have been published yet by your workspace administrator.'}
-              </p>
-            </div>
+            <EmptyState icon={BookOpen} title="No brand knowledge yet">
+              {isAdmin
+                ? 'Upload a brand guide or add a rule by hand. Uploaded rules stay drafts until you approve them.'
+                : 'Your workspace administrator has not approved any brand guidelines yet.'}
+            </EmptyState>
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div
+              aria-busy={loading}
+              className={`grid gap-4 transition-opacity sm:grid-cols-2 lg:grid-cols-3 ${
+                loading ? 'opacity-60' : ''
+              }`}
+            >
               {items.map((item) => {
                 const isSelected = selectedIds.has(item.id);
                 return (
                   <div
                     key={item.id}
-                    className={`relative flex flex-col justify-between rounded-3xl border bg-white p-5 shadow-xs transition hover:border-[#0f140f] hover:shadow-md ${
+                    className={`relative flex flex-col justify-between rounded-3xl border bg-white p-5 shadow-xs transition hover:border-brand-obsidian hover:shadow-md ${
                       isSelected
-                        ? 'border-[#0f140f] ring-2 ring-[#0f140f]/20'
+                        ? 'border-brand-obsidian ring-2 ring-brand-obsidian/20'
                         : item.status === 'DRAFT'
                         ? 'border-amber-200 bg-amber-50/20'
-                        : 'border-[#e4e8dc]'
+                        : 'border-brand-line'
                     }`}
                   >
                     <div>
@@ -515,8 +578,9 @@ export default function KnowledgeBasePage() {
                             <input
                               type="checkbox"
                               checked={isSelected}
+                              aria-label={`Select ${item.title}`}
                               onChange={() => toggleSelect(item.id)}
-                              className="h-4 w-4 rounded border-slate-300 text-[#0f140f] focus:ring-[#0f140f]"
+                              className="h-4 w-4 rounded border-slate-300 text-brand-obsidian focus:ring-brand-obsidian"
                             />
                           )}
                           <span
@@ -532,7 +596,7 @@ export default function KnowledgeBasePage() {
                         <span
                           className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                             item.status === 'APPROVED'
-                              ? 'border border-[#d8e6db] bg-[#eef5ee] text-[#1c3822]'
+                              ? 'border border-brand-sage bg-brand-sageLight text-brand-forest'
                               : item.status === 'DRAFT'
                               ? 'border border-amber-300 bg-amber-100 text-amber-900'
                               : 'border border-slate-200 bg-slate-100 text-slate-600'
@@ -550,24 +614,24 @@ export default function KnowledgeBasePage() {
                       </div>
 
                       {/* Title & Body */}
-                      <h3 className="mt-3 text-sm font-extrabold text-[#0f140f] leading-snug">
+                      <h2 className="mt-3 text-sm font-extrabold text-brand-obsidian leading-snug">
                         {item.title}
-                      </h3>
+                      </h2>
                       <p className="mt-1.5 text-xs text-slate-600 leading-relaxed whitespace-pre-wrap">
                         {item.body}
                       </p>
 
                       {/* Source Quote / Citation (If extracted) */}
                       {item.sourceQuote && (
-                        <div className="mt-3 rounded-xl border border-[#e4e8dc] bg-[#fbfcf8] p-2.5 text-[11px] text-slate-600 italic">
+                        <div className="mt-3 rounded-xl border border-brand-line bg-brand-paper p-2.5 text-[11px] text-slate-600 italic">
                           <p className="line-clamp-3">"{item.sourceQuote}"</p>
-                          <div className="mt-1 flex items-center justify-between text-[10px] font-bold text-slate-500 not-italic">
+                          <div className="mt-1 flex items-center justify-between text-[10px] font-bold text-brand-muted not-italic">
                             <span>
                               {item.document?.fileName || 'Source doc'}
                               {item.sourcePage ? ` (Page ${item.sourcePage})` : ''}
                             </span>
                             {item.confidence && (
-                              <span className="text-[#1c3822]">
+                              <span className="text-brand-forest">
                                 {Math.round(item.confidence * 100)}% confidence
                               </span>
                             )}
@@ -578,12 +642,12 @@ export default function KnowledgeBasePage() {
 
                     {/* Admin Actions Footer */}
                     {isAdmin && (
-                      <div className="mt-4 flex items-center justify-between border-t border-[#e4e8dc] pt-3">
+                      <div className="mt-4 flex items-center justify-between border-t border-brand-line pt-3">
                         <div className="flex items-center gap-1">
                           {item.status === 'DRAFT' && (
                             <button
                               onClick={() => handleApprove(item.id)}
-                              className="inline-flex items-center gap-1 rounded-xl bg-[#0f140f] px-3 py-1 text-xs font-bold text-[#d4ff32] shadow-xs hover:bg-[#1a231b]"
+                              className="inline-flex items-center gap-1 rounded-xl bg-brand-obsidian px-3 py-1 text-xs font-bold text-brand-lime shadow-xs hover:bg-brand-obsidianHover"
                               title="Approve and publish to creators"
                             >
                               <Check size={13} />
@@ -593,7 +657,7 @@ export default function KnowledgeBasePage() {
                           {item.status === 'APPROVED' && (
                             <button
                               onClick={() => handleDisable(item.id)}
-                              className="rounded-xl border border-[#e4e8dc] px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-[#fbfcf8]"
+                              className="rounded-xl border border-brand-line px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-brand-paper"
                               title="Disable this rule"
                             >
                               Disable
@@ -602,7 +666,7 @@ export default function KnowledgeBasePage() {
                           {item.status === 'DISABLED' && (
                             <button
                               onClick={() => handleApprove(item.id)}
-                              className="rounded-xl border border-[#d8e6db] bg-[#eef5ee] px-2.5 py-1 text-xs font-bold text-[#1c3822] hover:bg-[#d8e6db]"
+                              className="rounded-xl border border-brand-sage bg-brand-sageLight px-2.5 py-1 text-xs font-bold text-brand-forest hover:bg-brand-sage"
                               title="Re-enable rule"
                             >
                               Re-enable
@@ -623,14 +687,24 @@ export default function KnowledgeBasePage() {
                               });
                               setShowCreateModal(true);
                             }}
-                            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-800"
+                            className="rounded-lg p-1.5 text-brand-muted hover:bg-slate-100 hover:text-slate-800"
                             title="Edit rule"
+                            aria-label={`Edit ${item.title}`}
                           >
                             <Edit2 size={14} />
                           </button>
                           <button
-                            onClick={() => handleDelete(item.id)}
-                            className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                            type="button"
+                            onClick={() =>
+                              setPendingDelete({
+                                title: 'Delete this rule?',
+                                description: `“${item.title}” will no longer be used in brand checks.`,
+                                confirmLabel: 'Delete rule',
+                                onConfirm: () => handleDelete(item.id),
+                              })
+                            }
+                            aria-label={`Delete ${item.title}`}
+                            className="rounded-lg p-1.5 text-brand-muted hover:bg-rose-50 hover:text-rose-600"
                             title="Delete rule"
                           >
                             <Trash2 size={14} />
@@ -649,15 +723,6 @@ export default function KnowledgeBasePage() {
       {/* TAB 2: UPLOADED DOCUMENTS (ADMIN ONLY) */}
       {isAdmin && activeTab === 'documents' && (
         <div className="space-y-6">
-          {/* Hidden File Input */}
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".pdf,.docx,.pptx,.txt,.md"
-            onChange={(e) => handleFileUpload(e.target.files[0])}
-            className="hidden"
-          />
-
           {/* Drag & Drop Upload Zone */}
           <div
             onDragEnter={handleDrag}
@@ -665,45 +730,62 @@ export default function KnowledgeBasePage() {
             onDragOver={handleDrag}
             onDrop={handleDrop}
             onClick={() => fileInputRef.current?.click()}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                fileInputRef.current?.click();
+              }
+            }}
             className={`cursor-pointer rounded-3xl border-2 border-dashed p-8 text-center transition ${
               dragActive
-                ? 'border-[#0f140f] bg-[#eef5ee]'
-                : 'border-[#e4e8dc] bg-white hover:border-[#0f140f] hover:bg-[#fbfcf8]'
+                ? 'border-brand-obsidian bg-brand-sageLight'
+                : 'border-brand-line bg-white hover:border-brand-obsidian hover:bg-brand-paper'
             }`}
           >
-            <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-[#0f140f] text-[#d4ff32] shadow-xs">
+            <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-brand-obsidian text-brand-lime shadow-xs">
               <Upload size={24} />
             </div>
-            <p className="mt-3 text-sm font-bold text-[#0f140f]">
+            <p className="mt-3 text-sm font-bold text-brand-obsidian">
               Click to upload or drag &amp; drop brand files
             </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Supports PDF, DOCX, PPTX, or TXT up to 10 MB
+            <p className="mt-1 text-xs text-brand-muted">
+              Supports PDF, DOCX, PPTX, TXT, or MD up to 10 MB
             </p>
             {uploading && (
-              <div className="mt-4 flex items-center justify-center gap-2 text-xs font-bold text-[#0f140f]">
-                <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#0f140f] border-t-[#d4ff32]" />
+              <div className="mt-4 flex items-center justify-center gap-2 text-xs font-bold text-brand-obsidian">
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-obsidian border-t-brand-lime" />
                 <span>Extracting guidelines with AI... This takes a few seconds.</span>
               </div>
             )}
           </div>
 
           {/* Documents Table */}
-          <div className="overflow-hidden rounded-3xl border border-[#e4e8dc] bg-white shadow-xs">
-            <div className="border-b border-[#e4e8dc] bg-[#fbfcf8] px-6 py-4">
-              <h3 className="text-sm font-bold text-[#0f140f]">
-                Workspace Documents ({documents.length})
-              </h3>
+          <div className="overflow-hidden rounded-3xl border border-brand-line bg-white shadow-xs">
+            <div className="border-b border-brand-line bg-brand-paper px-6 py-4">
+              <h2 className="text-sm font-bold text-brand-obsidian">
+                Workspace Documents{loaded && ` (${documents.length})`}
+              </h2>
             </div>
 
-            {documents.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-500">
+            {!loaded ? (
+              <p className="p-8 text-center text-sm text-slate-600">
+                {error ? 'Documents could not be loaded.' : 'Loading documents...'}
+              </p>
+            ) : documents.length === 0 ? (
+              <div className="p-8 text-center text-xs text-brand-muted">
                 No documents uploaded yet. Upload your first brand guide above.
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <div
+                className="overflow-x-auto"
+                role="region"
+                aria-label="Workspace documents"
+                tabIndex={0}
+              >
                 <table className="w-full text-left text-xs text-slate-600">
-                  <thead className="bg-[#fbfcf8] uppercase tracking-wider text-slate-500">
+                  <thead className="bg-brand-paper uppercase tracking-wider text-brand-muted">
                     <tr>
                       <th className="px-6 py-3 font-bold">File Name</th>
                       <th className="px-6 py-3 font-bold">Size</th>
@@ -715,21 +797,21 @@ export default function KnowledgeBasePage() {
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {documents.map((doc) => (
-                      <tr key={doc.id} className="hover:bg-[#fbfcf8]">
-                        <td className="px-6 py-3.5 font-bold text-[#0f140f]">
+                      <tr key={doc.id} className="hover:bg-brand-paper">
+                        <td className="px-6 py-3.5 font-bold text-brand-obsidian">
                           <div className="flex items-center gap-2">
-                            <FileText size={16} className="text-[#0f140f]" />
+                            <FileText size={16} className="text-brand-obsidian" />
                             <span>{doc.fileName}</span>
                           </div>
                         </td>
-                        <td className="px-6 py-3.5 text-slate-500">
+                        <td className="px-6 py-3.5 text-brand-muted">
                           {Math.round(doc.sizeBytes / 1024)} KB
                         </td>
                         <td className="px-6 py-3.5">
                           <span
                             className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                               doc.status === 'EXTRACTED'
-                                ? 'border border-[#d8e6db] bg-[#eef5ee] text-[#1c3822]'
+                                ? 'border border-brand-sage bg-brand-sageLight text-brand-forest'
                                 : doc.status === 'EXTRACTING'
                                 ? 'border border-amber-300 bg-amber-100 text-amber-900'
                                 : 'border border-rose-200 bg-rose-50 text-rose-800'
@@ -738,16 +820,25 @@ export default function KnowledgeBasePage() {
                             {doc.status}
                           </span>
                         </td>
-                        <td className="px-6 py-3.5 font-extrabold text-[#0f140f]">
+                        <td className="px-6 py-3.5 font-extrabold text-brand-obsidian">
                           {doc._count?.knowledgeItems || 0}
                         </td>
-                        <td className="px-6 py-3.5 text-slate-500">
+                        <td className="px-6 py-3.5 text-brand-muted">
                           {new Date(doc.createdAt).toLocaleDateString()}
                         </td>
                         <td className="px-6 py-3.5 text-right">
                           <button
-                            onClick={() => handleDeleteDoc(doc.id)}
-                            className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                            type="button"
+                            onClick={() =>
+                              setPendingDelete({
+                                title: 'Delete this document?',
+                                description: `“${doc.fileName}” and all rules linked to it will be deleted.`,
+                                confirmLabel: 'Delete document',
+                                onConfirm: () => handleDeleteDoc(doc.id),
+                              })
+                            }
+                            aria-label={`Delete ${doc.fileName}`}
+                            className="rounded-lg p-1.5 text-brand-muted hover:bg-rose-50 hover:text-rose-600"
                             title="Delete document"
                           >
                             <Trash2 size={15} />
@@ -765,95 +856,96 @@ export default function KnowledgeBasePage() {
 
       {/* CREATE / EDIT MODAL */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f140f]/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg rounded-3xl border border-[#e4e8dc] bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#e4e8dc] pb-3">
-              <h3 className="text-base font-extrabold text-[#0f140f]">
-                {editingItem ? 'Edit Knowledge Item' : 'Add Brand Rule Manually'}
-              </h3>
-              <button
-                onClick={() => setShowCreateModal(false)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+        <Modal
+          title={editingItem ? 'Edit Knowledge Item' : 'Add Brand Rule Manually'}
+          onClose={() => setShowCreateModal(false)}
+        >
+          <form onSubmit={handleSaveModal} className="mt-4 space-y-4">
+            <div>
+              <label htmlFor="item-type" className="text-xs font-bold text-brand-obsidian">
+                Category
+              </label>
+              <select
+                id="item-type"
+                value={modalForm.type}
+                onChange={(e) => setModalForm({ ...modalForm, type: e.target.value })}
+                className="mt-1 w-full rounded-xl border border-brand-line bg-white px-3 py-2 text-xs font-semibold text-brand-obsidian outline-none focus:border-brand-obsidian"
               >
-                <X size={18} />
-              </button>
+                {KNOWLEDGE_TYPES.filter((t) => t.value !== 'ALL').map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
             </div>
 
-            <form onSubmit={handleSaveModal} className="mt-4 space-y-4">
-              <div>
-                <label className="text-xs font-bold text-[#0f140f]">Category</label>
-                <select
-                  value={modalForm.type}
-                  onChange={(e) => setModalForm({ ...modalForm, type: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-[#e4e8dc] bg-white px-3 py-2 text-xs font-semibold text-[#0f140f] outline-none focus:border-[#0f140f]"
-                >
-                  {KNOWLEDGE_TYPES.filter((t) => t.value !== 'ALL').map((t) => (
-                    <option key={t.value} value={t.value}>
-                      {t.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <div>
+              <label htmlFor="item-title" className="text-xs font-bold text-brand-obsidian">
+                Headline / Title
+              </label>
+              <input
+                id="item-title"
+                type="text"
+                required
+                placeholder="e.g. Tone: Empathetic & Direct"
+                value={modalForm.title}
+                onChange={(e) => setModalForm({ ...modalForm, title: e.target.value })}
+                className="mt-1 w-full rounded-xl border border-brand-line bg-white px-3 py-2 text-xs text-brand-obsidian outline-none focus:border-brand-obsidian"
+              />
+            </div>
 
-              <div>
-                <label className="text-xs font-bold text-[#0f140f]">Headline / Title</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Tone: Empathetic & Direct"
-                  value={modalForm.title}
-                  onChange={(e) => setModalForm({ ...modalForm, title: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-[#e4e8dc] bg-white px-3 py-2 text-xs text-[#0f140f] outline-none focus:border-[#0f140f]"
-                />
-              </div>
+            <div>
+              <label htmlFor="item-body" className="text-xs font-bold text-brand-obsidian">
+                Requirement / Description
+              </label>
+              <textarea
+                id="item-body"
+                rows={4}
+                required
+                placeholder="Explain the brand standard, prohibited terms, or certified facts clearly."
+                value={modalForm.body}
+                onChange={(e) => setModalForm({ ...modalForm, body: e.target.value })}
+                className="mt-1 w-full rounded-xl border border-brand-line bg-white px-3 py-2 text-xs text-brand-obsidian outline-none focus:border-brand-obsidian"
+              />
+            </div>
 
-              <div>
-                <label className="text-xs font-bold text-[#0f140f]">
-                  Requirement / Description
-                </label>
-                <textarea
-                  rows={4}
-                  required
-                  placeholder="Explain the brand standard, prohibited terms, or certified facts clearly."
-                  value={modalForm.body}
-                  onChange={(e) => setModalForm({ ...modalForm, body: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-[#e4e8dc] bg-white px-3 py-2 text-xs text-[#0f140f] outline-none focus:border-[#0f140f]"
-                />
-              </div>
+            <div>
+              <label htmlFor="item-evidence" className="text-xs font-bold text-brand-obsidian">
+                Evidence URL (Optional)
+              </label>
+              <input
+                id="item-evidence"
+                type="url"
+                placeholder="https://..."
+                value={modalForm.evidenceUrl}
+                onChange={(e) =>
+                  setModalForm({ ...modalForm, evidenceUrl: e.target.value })
+                }
+                className="mt-1 w-full rounded-xl border border-brand-line bg-white px-3 py-2 text-xs text-brand-obsidian outline-none focus:border-brand-obsidian"
+              />
+            </div>
 
-              <div>
-                <label className="text-xs font-bold text-[#0f140f]">
-                  Evidence URL (Optional)
-                </label>
-                <input
-                  type="url"
-                  placeholder="https://..."
-                  value={modalForm.evidenceUrl}
-                  onChange={(e) =>
-                    setModalForm({ ...modalForm, evidenceUrl: e.target.value })
-                  }
-                  className="mt-1 w-full rounded-xl border border-[#e4e8dc] bg-white px-3 py-2 text-xs text-[#0f140f] outline-none focus:border-[#0f140f]"
-                />
-              </div>
+            <div className="flex items-center justify-end gap-3 border-t border-brand-line pt-4">
+              <button
+                type="button"
+                onClick={() => setShowCreateModal(false)}
+                className="rounded-xl border border-brand-line px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-brand-paper"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-brand-lime px-4 py-2 text-xs font-bold text-brand-obsidian shadow-xs hover:bg-brand-limeHover"
+              >
+                {editingItem ? 'Save Changes' : 'Create Item'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
 
-              <div className="flex items-center justify-end gap-3 border-t border-[#e4e8dc] pt-4">
-                <button
-                  type="button"
-                  onClick={() => setShowCreateModal(false)}
-                  className="rounded-xl border border-[#e4e8dc] px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-[#fbfcf8]"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-xl bg-[#d4ff32] px-4 py-2 text-xs font-bold text-[#0f140f] shadow-xs hover:bg-[#bfe818]"
-                >
-                  {editingItem ? 'Save Changes' : 'Create Item'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {pendingDelete && (
+        <ConfirmDialog {...pendingDelete} onClose={() => setPendingDelete(null)} />
       )}
     </div>
   );
