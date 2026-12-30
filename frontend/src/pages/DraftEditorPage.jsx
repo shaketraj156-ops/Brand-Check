@@ -18,6 +18,12 @@ import Modal from '../components/Modal';
 import { LoadingRegion, Skeleton } from '../components/Skeleton';
 import { EmptyState } from '../components/StatePanel';
 
+/** Swaps the flagged copy for its suggested correction, if there is one. */
+const applyCorrection = (text, suggestion) =>
+  suggestion?.suggestedText && suggestion?.originalText
+    ? text.replace(suggestion.originalText, () => suggestion.suggestedText)
+    : text;
+
 export default function DraftEditorPage() {
   const { id } = useParams();
   const isNew = !id || id === 'new';
@@ -31,6 +37,7 @@ export default function DraftEditorPage() {
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [acting, setActing] = useState(false);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
   const [reviewDecision, setReviewDecision] = useState('APPROVED');
   const [reviewNote, setReviewNote] = useState('');
@@ -94,6 +101,13 @@ export default function DraftEditorPage() {
     }
   };
 
+  // The server acts on its saved copy, so send any edits before asking it to do something.
+  const saveUnsavedEdits = async () => {
+    if (!draft || (title === draft.title && content === draft.content)) return;
+    const res = await api.put(`/drafts/${id}`, { title, content });
+    setDraft((prev) => ({ ...prev, ...res.data.data.draft }));
+  };
+
   const handleRunCheck = async () => {
     if (isNew) {
       toast.error('Please save your draft first before running brand check');
@@ -119,7 +133,7 @@ export default function DraftEditorPage() {
 
         const merged = {
           ...returnedDraft,
-          complianceScore: score !== undefined ? score : 100,
+          complianceScore: score ?? null,
           suggestions,
         };
         setDraft(merged);
@@ -133,25 +147,31 @@ export default function DraftEditorPage() {
   };
 
   const handleSuggestionAction = async (suggestionId, action) => {
+    const target = suggestions.find((s) => s.id === suggestionId);
     try {
+      setActing(true);
+      await saveUnsavedEdits();
       const res = await api.post(`/drafts/${id}/suggestions/${suggestionId}/action`, { action });
       if (res.data?.status === 'success') {
         const updated = res.data.data.draft;
-        if (updated && updated.suggestions && updated.suggestions.length > 0) {
+        const isComplete = updated?.suggestions?.length > 0;
+        if (action === 'ACCEPT') {
+          const corrected = isComplete ? updated.content : applyCorrection(content, target);
+          // Keep anything typed while the request was running.
+          setContent((current) =>
+            current === content ? corrected : applyCorrection(current, target)
+          );
+        }
+        if (isComplete) {
           setDraft(updated);
-          setContent(updated.content);
         } else {
           setDraft((prev) => {
             if (!prev) return prev;
             const updatedSuggestions = (prev.suggestions || []).map((s) =>
               s.id === suggestionId ? { ...s, status: action === 'ACCEPT' ? 'ACCEPTED' : 'DISMISSED' } : s
             );
-            const targetSug = (prev.suggestions || []).find((s) => s.id === suggestionId);
-            let newContent = prev.content;
-            if (action === 'ACCEPT' && targetSug?.suggestedText && targetSug?.originalText) {
-              newContent = newContent.replace(targetSug.originalText, targetSug.suggestedText);
-              setContent(newContent);
-            }
+            const newContent =
+              action === 'ACCEPT' ? applyCorrection(prev.content, target) : prev.content;
             const pending = updatedSuggestions.filter((s) => s.status === 'PENDING');
             let penalty = 0;
             for (const s of pending) {
@@ -169,18 +189,25 @@ export default function DraftEditorPage() {
       }
     } catch (err) {
       toast.error(err.response?.data?.error?.message || 'Failed to update suggestion');
+    } finally {
+      setActing(false);
     }
   };
 
   const handleSubmitForReview = async () => {
     try {
+      setActing(true);
+      await saveUnsavedEdits();
       const res = await api.post(`/drafts/${id}/submit`);
       if (res.data?.status === 'success') {
-        setDraft(res.data.data.draft);
+        // The reply leaves out the findings, so keep the ones on screen.
+        setDraft((prev) => ({ ...prev, ...res.data.data.draft }));
         toast.success('Draft submitted for team review!');
       }
     } catch (err) {
       toast.error(err.response?.data?.error?.message || 'Failed to submit draft');
+    } finally {
+      setActing(false);
     }
   };
 
@@ -250,7 +277,7 @@ export default function DraftEditorPage() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={handleSave}
-            disabled={saving}
+            disabled={saving || acting}
             className="inline-flex items-center gap-1.5 rounded-xl border border-brand-line bg-white px-3.5 py-2 text-xs font-bold text-brand-obsidian shadow-xs hover:bg-brand-paper"
           >
             <Save size={15} />
@@ -260,7 +287,7 @@ export default function DraftEditorPage() {
           {!isNew && (
             <button
               onClick={handleRunCheck}
-              disabled={checking}
+              disabled={checking || acting}
               className="inline-flex items-center gap-2 rounded-xl bg-brand-lime px-4 py-2 text-xs font-bold text-brand-obsidian shadow-xs transition hover:bg-brand-limeHover active:scale-[0.98] disabled:opacity-70"
             >
               <Sparkles size={15} className={checking ? 'animate-spin' : ''} />
@@ -271,7 +298,8 @@ export default function DraftEditorPage() {
           {!isNew && (role === 'CREATOR' || role === 'ADMIN') && draft?.status !== 'APPROVED' && (
             <button
               onClick={handleSubmitForReview}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-brand-obsidian px-3.5 py-2 text-xs font-bold text-brand-lime shadow-xs transition hover:bg-brand-obsidianHover"
+              disabled={saving || checking || acting}
+              className="disabled:opacity-70 inline-flex items-center gap-1.5 rounded-xl bg-brand-obsidian px-3.5 py-2 text-xs font-bold text-brand-lime shadow-xs transition hover:bg-brand-obsidianHover"
             >
               <Send size={15} />
               <span>Submit for Review</span>
@@ -363,13 +391,12 @@ export default function DraftEditorPage() {
 
                 <div className="text-right">
                   <span
-                    className={`inline-block text-3xl font-extrabold ${
-                      (draft?.complianceScore ?? 100) >= 85
+                    className={`inline-block text-3xl font-extrabold ${(draft?.complianceScore ?? 100) >= 85
                         ? 'text-brand-obsidian'
                         : (draft?.complianceScore ?? 100) >= 60
-                        ? 'text-amber-700'
-                        : 'text-brand-coralInk'
-                    }`}
+                          ? 'text-amber-700'
+                          : 'text-brand-coralInk'
+                      }`}
                   >
                     {draft?.complianceScore !== null && draft?.complianceScore !== undefined
                       ? `${draft.complianceScore}%`
@@ -381,13 +408,12 @@ export default function DraftEditorPage() {
               {/* Progress Bar */}
               <div className="mt-3.5 h-2 w-full overflow-hidden rounded-full bg-brand-sageLight">
                 <div
-                  className={`h-full transition-all duration-500 ${
-                    (draft?.complianceScore ?? 100) >= 85
+                  className={`h-full transition-all duration-500 ${(draft?.complianceScore ?? 100) >= 85
                       ? 'bg-brand-lime'
                       : (draft?.complianceScore ?? 100) >= 60
-                      ? 'bg-amber-500'
-                      : 'bg-brand-coral'
-                  }`}
+                        ? 'bg-amber-500'
+                        : 'bg-brand-coral'
+                    }`}
                   style={{ width: `${draft?.complianceScore ?? 0}%` }}
                 />
               </div>
@@ -428,26 +454,24 @@ export default function DraftEditorPage() {
                 suggestions.map((s) => (
                   <div
                     key={s.id}
-                    className={`rounded-2xl border p-4 shadow-xs transition ${
-                      s.status === 'ACCEPTED'
+                    className={`rounded-2xl border p-4 shadow-xs transition ${s.status === 'ACCEPTED'
                         ? 'border-brand-sage bg-brand-sageLight'
                         : s.status === 'DISMISSED'
-                        ? 'border-dashed border-slate-300 bg-slate-50'
-                        : s.severity === 'ERROR'
-                        ? 'border-brand-coral/30 bg-brand-coralWash'
-                        : 'border-amber-200 bg-amber-50/50'
-                    }`}
+                          ? 'border-dashed border-slate-300 bg-slate-50'
+                          : s.severity === 'ERROR'
+                            ? 'border-brand-coral/30 bg-brand-coralWash'
+                            : 'border-amber-200 bg-amber-50/50'
+                      }`}
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1.5">
                         <span
-                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                            s.severity === 'ERROR'
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${s.severity === 'ERROR'
                               ? 'border border-brand-coral/40 bg-brand-obsidian text-brand-coral'
                               : s.severity === 'WARNING'
-                              ? 'border border-amber-300 bg-amber-100 text-amber-900'
-                              : 'border border-brand-sage bg-brand-sageLight text-brand-forest'
-                          }`}
+                                ? 'border border-amber-300 bg-amber-100 text-amber-900'
+                                : 'border border-brand-sage bg-brand-sageLight text-brand-forest'
+                            }`}
                         >
                           {s.severity}
                         </span>
@@ -490,7 +514,8 @@ export default function DraftEditorPage() {
                       <div className="mt-3 flex items-center justify-end gap-2 border-t border-slate-200/60 pt-2.5">
                         <button
                           onClick={() => handleSuggestionAction(s.id, 'DISMISS')}
-                          className="inline-flex items-center gap-1 rounded-lg border border-brand-line bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-brand-paper"
+                          disabled={saving || checking || acting}
+                          className="disabled:opacity-70 inline-flex items-center gap-1 rounded-lg border border-brand-line bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-brand-paper"
                         >
                           <X size={12} />
                           <span>Dismiss</span>
@@ -498,7 +523,8 @@ export default function DraftEditorPage() {
 
                         <button
                           onClick={() => handleSuggestionAction(s.id, 'ACCEPT')}
-                          className="inline-flex items-center gap-1 rounded-lg bg-brand-obsidian px-3 py-1 text-[11px] font-bold text-brand-lime shadow-xs hover:bg-brand-obsidianHover"
+                          disabled={saving || checking || acting}
+                          className="disabled:opacity-70 inline-flex items-center gap-1 rounded-lg bg-brand-obsidian px-3 py-1 text-[11px] font-bold text-brand-lime shadow-xs hover:bg-brand-obsidianHover"
                         >
                           <Check size={12} />
                           <span>Accept Correction</span>
@@ -534,11 +560,10 @@ export default function DraftEditorPage() {
                   type="button"
                   aria-pressed={reviewDecision === 'APPROVED'}
                   onClick={() => setReviewDecision('APPROVED')}
-                  className={`rounded-xl border p-2.5 text-xs font-bold transition ${
-                    reviewDecision === 'APPROVED'
+                  className={`rounded-xl border p-2.5 text-xs font-bold transition ${reviewDecision === 'APPROVED'
                       ? 'border-brand-forest bg-brand-sageLight text-brand-forest'
                       : 'border-brand-line text-slate-600 hover:bg-brand-paper'
-                  }`}
+                    }`}
                 >
                   ✓ Approve Content
                 </button>
@@ -546,11 +571,10 @@ export default function DraftEditorPage() {
                   type="button"
                   aria-pressed={reviewDecision === 'CHANGES_REQUESTED'}
                   onClick={() => setReviewDecision('CHANGES_REQUESTED')}
-                  className={`rounded-xl border p-2.5 text-xs font-bold transition ${
-                    reviewDecision === 'CHANGES_REQUESTED'
+                  className={`rounded-xl border p-2.5 text-xs font-bold transition ${reviewDecision === 'CHANGES_REQUESTED'
                       ? 'border-brand-coral bg-brand-coralWash text-brand-coralInk'
                       : 'border-brand-line text-slate-600 hover:bg-brand-paper'
-                  }`}
+                    }`}
                 >
                   ⚠ Request Changes
                 </button>
