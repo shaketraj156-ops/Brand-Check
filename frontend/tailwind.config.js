@@ -4,6 +4,7 @@ export default {
   theme: {
     extend: {
       fontFamily: {
+        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
         sans: ['"Plus Jakarta Sans"', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
       },
       colors: {
@@ -16,11 +17,27 @@ export default {
           sage: '#d8e6db',
           sageLight: '#eef5ee',
           coral: '#f07153',
+          obsidianHover: '#1a231b',
           charcoal: '#212a22',
+          line: '#e4e8dc',
+          paper: '#fbfcf8',
+          forest: '#1c3822',
+          forestSoft: '#2d5034',
+          inkSoft: '#4b5548',
+          coralWash: '#fef2ee',
+          coralDeep: '#9a3412',
           muted: '#637060',
+          // Coral that passes AA for small text on light backgrounds
+          coralInk: '#c2410c',
+        },
+        hud: {
+          line: 'rgba(212, 255, 50, 0.35)',
+          panel: 'rgba(15, 20, 15, 0.86)',
+          text: '#eef5ee',
         },
       },
       boxShadow: {
+        xs: '0 1px 2px 0 rgba(15, 20, 15, 0.05)',
         'glow-lime': '0 0 25px -5px rgba(212, 255, 50, 0.45)',
         'glow-obsidian': '0 20px 40px -15px rgba(15, 20, 15, 0.35)',
       },
