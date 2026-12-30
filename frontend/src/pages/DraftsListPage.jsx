@@ -1,49 +1,36 @@
-import { useState, useEffect } from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, NavLink } from 'react-router-dom';
 import {
   FileText,
   Plus,
   Search,
   Sparkles,
-  CheckCircle2,
-  Clock,
-  AlertTriangle,
   ChevronRight,
   Trash2,
   RefreshCw,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../lib/api';
+import { useWorkspaceDrafts } from '../lib/useWorkspaceDrafts';
+import { ConfirmDialog } from '../components/Modal';
+import { SkeletonCards, StatValue } from '../components/Skeleton';
+import { EmptyState, ErrorState } from '../components/StatePanel';
+import StatusBadge from '../components/StatusBadge';
 
 export default function DraftsListPage() {
-  const navigate = useNavigate();
-
-  const [drafts, setDrafts] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { drafts: loadedDrafts, setDrafts, loading, error, reload } = useWorkspaceDrafts();
+  const drafts = loadedDrafts || [];
+  const firstLoad = loading && !loadedDrafts;
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [draftToDelete, setDraftToDelete] = useState(null);
 
-  const fetchDrafts = async () => {
-    try {
-      setLoading(true);
-      const res = await api.get('/drafts');
-      if (res.data?.status === 'success') {
-        setDrafts(res.data.data.drafts || []);
-      }
-    } catch (err) {
-      toast.error(err.response?.data?.error?.message || 'Failed to load drafts');
-    } finally {
-      setLoading(false);
-    }
+  const clearFilters = () => {
+    setSearch('');
+    setStatusFilter('ALL');
   };
 
-  useEffect(() => {
-    fetchDrafts();
-  }, []);
-
-  const handleDelete = async (e, id) => {
-    e.stopPropagation();
-    if (!window.confirm('Are you sure you want to delete this draft?')) return;
+  const handleDelete = async (id) => {
     try {
       await api.delete(`/drafts/${id}`);
       toast.success('Draft deleted successfully');
@@ -77,46 +64,17 @@ export default function DraftsListPage() {
         : null,
   };
 
-  const getStatusBadge = (status) => {
-    switch (status) {
-      case 'APPROVED':
-        return (
-          <span className="inline-flex items-center gap-1 rounded-full border border-[#d8e6db] bg-[#eef5ee] px-2.5 py-0.5 text-xs font-bold text-[#1c3822]">
-            <CheckCircle2 size={12} /> Approved
-          </span>
-        );
-      case 'IN_REVIEW':
-        return (
-          <span className="inline-flex items-center gap-1 rounded-full border border-[#f07153]/30 bg-[#fef2ee] px-2.5 py-0.5 text-xs font-bold text-[#c2410c]">
-            <Clock size={12} /> In Review
-          </span>
-        );
-      case 'CHANGES_REQUESTED':
-        return (
-          <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-rose-800">
-            <AlertTriangle size={12} /> Changes Requested
-          </span>
-        );
-      default:
-        return (
-          <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700">
-            <FileText size={12} /> Draft
-          </span>
-        );
-    }
-  };
-
   const getScoreBadge = (score) => {
     if (score === null || score === undefined) {
       return (
-        <span className="inline-flex items-center gap-1 rounded-lg border border-[#e4e8dc] bg-[#fbfcf8] px-2.5 py-1 text-xs font-medium text-slate-500">
+        <span className="inline-flex items-center gap-1 rounded-lg border border-brand-line bg-brand-paper px-2.5 py-1 text-xs font-medium text-brand-muted">
           Not checked
         </span>
       );
     }
-    let colorClass = 'border-[#d4ff32]/60 bg-[#0f140f] text-[#d4ff32]';
+    let colorClass = 'border-brand-lime/60 bg-brand-obsidian text-brand-lime';
     if (score < 60) {
-      colorClass = 'border-[#f07153]/40 bg-[#fef2ee] text-[#c2410c]';
+      colorClass = 'border-brand-coral/40 bg-brand-coralWash text-brand-coralInk';
     } else if (score < 85) {
       colorClass = 'border-amber-300 bg-amber-50 text-amber-900';
     }
@@ -134,7 +92,7 @@ export default function DraftsListPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-extrabold tracking-tight text-[#0f140f] sm:text-3xl">
+            <h1 className="text-2xl font-extrabold tracking-tight text-brand-obsidian sm:text-3xl">
               Drafts &amp; Brand Review Studio
             </h1>
           </div>
@@ -145,7 +103,7 @@ export default function DraftsListPage() {
 
         <NavLink
           to="/drafts/new"
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#d4ff32] px-4 py-2.5 text-sm font-bold text-[#0f140f] shadow-xs transition hover:bg-[#bfe818] active:scale-[0.98]"
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-lime px-4 py-2.5 text-sm font-bold text-brand-obsidian shadow-xs transition hover:bg-brand-limeHover active:scale-[0.98]"
         >
           <Plus size={18} />
           <span>New Draft</span>
@@ -154,37 +112,42 @@ export default function DraftsListPage() {
 
       {/* Stats Bar */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <div className="rounded-3xl border border-[#e4e8dc] bg-white p-5 shadow-xs">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Total Drafts</p>
-          <p className="mt-1.5 text-2xl font-extrabold text-[#0f140f]">{stats.total}</p>
+        <div className="rounded-3xl border border-brand-line bg-white p-5 shadow-xs">
+          <p className="text-xs font-bold uppercase tracking-wider text-brand-muted">Total Drafts</p>
+          <p className="mt-1.5 text-2xl font-extrabold text-brand-obsidian"><StatValue loading={firstLoad} value={loadedDrafts && stats.total} /></p>
         </div>
-        <div className="rounded-3xl border border-[#e4e8dc] bg-white p-5 shadow-xs">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">In Review Queue</p>
-          <p className="mt-1.5 text-2xl font-extrabold text-[#f07153]">{stats.inReview}</p>
+        <div className="rounded-3xl border border-brand-line bg-white p-5 shadow-xs">
+          <p className="text-xs font-bold uppercase tracking-wider text-brand-muted">In Review Queue</p>
+          <p className="mt-1.5 text-2xl font-extrabold text-brand-coralInk"><StatValue loading={firstLoad} value={loadedDrafts && stats.inReview} /></p>
         </div>
-        <div className="rounded-3xl border border-[#e4e8dc] bg-white p-5 shadow-xs">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Approved Content</p>
-          <p className="mt-1.5 text-2xl font-extrabold text-[#1c3822]">{stats.approved}</p>
+        <div className="rounded-3xl border border-brand-line bg-white p-5 shadow-xs">
+          <p className="text-xs font-bold uppercase tracking-wider text-brand-muted">Approved Content</p>
+          <p className="mt-1.5 text-2xl font-extrabold text-brand-forest"><StatValue loading={firstLoad} value={loadedDrafts && stats.approved} /></p>
         </div>
-        <div className="rounded-3xl border border-[#e4e8dc] bg-white p-5 shadow-xs">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Avg Compliance Score</p>
-          <p className="mt-1.5 text-2xl font-extrabold text-[#0f140f]">
-            {stats.avgScore !== null ? `${stats.avgScore}%` : 'N/A'}
+        <div className="rounded-3xl border border-brand-line bg-white p-5 shadow-xs">
+          <p className="text-xs font-bold uppercase tracking-wider text-brand-muted">Avg Compliance Score</p>
+          <p className="mt-1.5 text-2xl font-extrabold text-brand-obsidian">
+            <StatValue
+              loading={firstLoad}
+              value={loadedDrafts && (stats.avgScore !== null ? `${stats.avgScore}%` : 'N/A')}
+            />
           </p>
         </div>
       </div>
 
       {/* Filter and Search Controls */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-[#e4e8dc] bg-white p-3.5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-2xl border border-brand-line bg-white p-3.5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-1.5">
           {['ALL', 'DRAFT', 'IN_REVIEW', 'CHANGES_REQUESTED', 'APPROVED'].map((status) => (
             <button
               key={status}
+              type="button"
+              aria-pressed={statusFilter === status}
               onClick={() => setStatusFilter(status)}
               className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
                 statusFilter === status
-                  ? 'bg-[#0f140f] text-[#d4ff32]'
-                  : 'border border-[#e4e8dc] bg-[#fbfcf8] text-slate-600 hover:bg-[#eef5ee] hover:text-[#0f140f]'
+                  ? 'bg-brand-obsidian text-brand-lime'
+                  : 'border border-brand-line bg-brand-paper text-slate-600 hover:bg-brand-sageLight hover:text-brand-obsidian'
               }`}
             >
               {status === 'ALL'
@@ -202,72 +165,88 @@ export default function DraftsListPage() {
           <div className="relative flex-1 sm:w-64">
             <Search
               size={16}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-brand-muted"
             />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
+              aria-label="Search drafts"
               placeholder="Search title or content..."
-              className="w-full rounded-xl border border-[#e4e8dc] bg-[#fbfcf8] py-1.5 pl-9 pr-3 text-xs text-[#0f140f] placeholder-slate-400 focus:border-[#0f140f] focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-brand-line bg-brand-paper py-1.5 pl-9 pr-3 text-xs text-brand-obsidian placeholder-slate-500 focus:border-brand-obsidian focus:bg-white focus:outline-none"
             />
           </div>
           <button
-            onClick={fetchDrafts}
+            type="button"
+            onClick={reload}
+            disabled={loading}
             title="Refresh drafts"
-            className="rounded-xl border border-[#e4e8dc] p-2 text-[#0f140f] hover:bg-[#eef5ee]"
+            aria-label="Refresh drafts"
+            className="rounded-xl border border-brand-line p-2 text-brand-obsidian hover:bg-brand-sageLight"
           >
-            <RefreshCw size={15} />
+            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
           </button>
         </div>
       </div>
 
       {/* Drafts List Table/Cards */}
-      {loading ? (
-        <div className="rounded-3xl border border-[#e4e8dc] bg-white p-12 text-center shadow-xs">
-          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-[#0f140f] border-t-[#d4ff32]" />
-          <p className="mt-3 text-xs text-slate-500">Loading drafts...</p>
-        </div>
-      ) : filteredDrafts.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-[#e4e8dc] bg-white p-12 text-center shadow-xs">
-          <div className="grid h-12 w-12 place-items-center rounded-2xl bg-[#0f140f] text-[#d4ff32] shadow-xs">
-            <FileText size={24} />
-          </div>
-          <h3 className="mt-4 font-bold text-[#0f140f]">No drafts found</h3>
-          <p className="mt-1 text-xs text-slate-500">
-            {search
-              ? 'No drafts matched your search query.'
-              : 'Create your first marketing draft to start scanning against brand guidelines.'}
-          </p>
-          {!search && (
+      {firstLoad ? (
+        <SkeletonCards label="Loading drafts" count={4} />
+      ) : error ? (
+        <ErrorState title="Drafts could not be loaded" message={error} onRetry={reload} />
+      ) : drafts.length === 0 ? (
+        <EmptyState
+          icon={FileText}
+          title="No drafts yet"
+          action={
             <NavLink
               to="/drafts/new"
-              className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#d4ff32] px-4 py-2 text-xs font-bold text-[#0f140f] shadow-xs hover:bg-[#bfe818]"
+              className="inline-flex items-center gap-2 rounded-xl bg-brand-lime px-4 py-2 text-sm font-bold text-brand-obsidian shadow-xs hover:bg-brand-limeHover"
             >
               <Plus size={16} />
-              <span>Create New Draft</span>
+              Create your first draft
             </NavLink>
-          )}
-        </div>
+          }
+        >
+          Write or paste marketing copy, then check it against your approved brand rules.
+        </EmptyState>
+      ) : filteredDrafts.length === 0 ? (
+        <EmptyState
+          icon={Search}
+          title="No drafts match"
+          action={
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="rounded-xl border border-brand-line bg-white px-4 py-2 text-sm font-bold text-brand-obsidian hover:bg-brand-sageLight"
+            >
+              Clear search and filters
+            </button>
+          }
+        >
+          Try another search or status.
+        </EmptyState>
       ) : (
         <div className="space-y-3">
           {filteredDrafts.map((draft) => (
             <div
               key={draft.id}
-              onClick={() => navigate(`/drafts/${draft.id}`)}
-              className="group flex cursor-pointer flex-col justify-between gap-4 rounded-3xl border border-[#e4e8dc] bg-white p-5 shadow-xs transition hover:border-[#0f140f] hover:shadow-md sm:flex-row sm:items-center"
+              className="group relative flex flex-col justify-between gap-4 rounded-3xl border border-brand-line bg-white p-5 shadow-xs transition hover:border-brand-obsidian hover:shadow-md sm:flex-row sm:items-center"
             >
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="truncate text-base font-extrabold text-[#0f140f] group-hover:text-[#0f140f]">
-                    {draft.title}
-                  </h3>
-                  {getStatusBadge(draft.status)}
+                  <h2 className="truncate text-base font-extrabold text-brand-obsidian group-hover:text-brand-obsidian">
+                    {/* Stretched link: the whole card opens the draft, by mouse or keyboard. */}
+                    <Link to={`/drafts/${draft.id}`} className="after:absolute after:inset-0 after:rounded-3xl">
+                      {draft.title}
+                    </Link>
+                  </h2>
+                  <StatusBadge status={draft.status} />
                 </div>
                 <p className="line-clamp-2 text-xs leading-relaxed text-slate-600">
                   {draft.content}
                 </p>
-                <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-400">
+                <div className="flex flex-wrap items-center gap-4 text-[11px] text-brand-muted">
                   <span>Author: <strong className="text-slate-700">{draft.creator?.name || 'You'}</strong></span>
                   <span>Updated: {new Date(draft.updatedAt).toLocaleDateString()}</span>
                   {draft.reviewer && (
@@ -280,14 +259,16 @@ export default function DraftsListPage() {
                 {getScoreBadge(draft.complianceScore)}
 
                 <button
-                  onClick={(e) => handleDelete(e, draft.id)}
+                  type="button"
+                  onClick={() => setDraftToDelete(draft)}
                   title="Delete draft"
-                  className="rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                  aria-label={`Delete ${draft.title}`}
+                  className="relative z-10 rounded-lg p-2 text-brand-muted transition hover:bg-rose-50 hover:text-rose-600"
                 >
                   <Trash2 size={16} />
                 </button>
 
-                <div className="flex items-center gap-1 rounded-xl bg-[#0f140f] px-3 py-2 text-xs font-bold text-[#d4ff32] shadow-xs transition group-hover:bg-[#1a231b]">
+                <div className="flex items-center gap-1 rounded-xl bg-brand-obsidian px-3 py-2 text-xs font-bold text-brand-lime shadow-xs transition group-hover:bg-brand-obsidianHover">
                   <span>Open Studio</span>
                   <ChevronRight size={14} />
                 </div>
@@ -295,6 +276,16 @@ export default function DraftsListPage() {
             </div>
           ))}
         </div>
+      )}
+
+      {draftToDelete && (
+        <ConfirmDialog
+          title="Delete this draft?"
+          description={`“${draftToDelete.title}” and its findings will be removed.`}
+          confirmLabel="Delete draft"
+          onConfirm={() => handleDelete(draftToDelete.id)}
+          onClose={() => setDraftToDelete(null)}
+        />
       )}
     </div>
   );
