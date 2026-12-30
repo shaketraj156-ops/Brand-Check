@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useState } from 'react';
-import { NavLink, Route, Routes, Navigate, useSearchParams } from 'react-router-dom';
+import { createContext, useContext, useRef, useState } from 'react';
+import { NavLink, Route, Routes, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import {
   BookOpen,
   Check,
@@ -15,8 +15,9 @@ import {
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
-import { Toaster } from 'react-hot-toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { useDialogFocus } from './lib/useDialogFocus';
+import AppToaster from './components/AppToaster';
 import ProtectedRoute from './components/ProtectedRoute';
 import LoginDrawer from './components/LoginDrawer';
 import SignupPage from './pages/SignupPage';
@@ -43,9 +44,18 @@ export const useLoginDrawer = () => useContext(LoginDrawerContext);
 function Header({ isSidebarOpen, onToggleSidebar }) {
   const { user, currentWorkspace, logout } = useAuth();
   const { openLoginDrawer } = useLoginDrawer();
+  // The landing story is dark and long, so its header matches and stays in reach.
+  const isLanding = useLocation().pathname === '/';
 
   return (
-    <header className="flex h-[74px] items-center justify-between border-b border-dashed border-[#3b82f6]/50 bg-[#f7f8f3] px-6 lg:px-12">
+    <header
+      className={cn(
+        'flex h-[74px] items-center justify-between border-b px-4 sm:px-6 lg:px-12',
+        isLanding
+          ? 'sticky top-0 z-40 border-white/10 bg-brand-obsidian text-white'
+          : 'border-brand-line bg-brand-surface text-brand-obsidianCard'
+      )}
+    >
       <div className="flex items-center gap-3">
         <button
           type="button"
@@ -53,7 +63,7 @@ function Header({ isSidebarOpen, onToggleSidebar }) {
           aria-label={isSidebarOpen ? 'Hide navigation sidebar' : 'Show navigation sidebar'}
           aria-expanded={isSidebarOpen}
           title={isSidebarOpen ? 'Hide navigation' : 'Show navigation'}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#e4e8dc] bg-white text-[#151c15] shadow-xs transition hover:bg-[#eef5ee] active:scale-95"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-brand-line bg-white text-brand-obsidianCard shadow-xs transition hover:bg-brand-sageLight active:scale-95"
         >
           <PanelLeft
             size={18}
@@ -61,57 +71,58 @@ function Header({ isSidebarOpen, onToggleSidebar }) {
           />
         </button>
 
-        <NavLink to="/" className="flex items-center gap-2.5 group" aria-label="BrandCheck home">
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#d4ff32] text-[#0f140f] shadow-xs">
+        <NavLink to="/" className="flex items-center gap-2.5 group">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-lime text-brand-obsidian shadow-xs">
             <Check size={16} strokeWidth={2.5} />
           </span>
-          <span className="text-xl font-extrabold tracking-tight text-[#151c15]">
+          <span className="text-xl font-extrabold tracking-tight">
             BrandCheck
           </span>
-          <span className="hidden sm:inline-block rounded-full border border-[#d8e6db] bg-[#eef5ee] px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-[#1c3822]">
+          <span className="hidden sm:inline-block rounded-full border border-brand-sage bg-brand-sageLight px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-brand-forest">
             Polished before Published
           </span>
         </NavLink>
       </div>
 
-      <div className="flex items-center gap-6 text-[#151c15]">
+      <div className={cn('flex items-center', user ? 'gap-2 sm:gap-4 lg:gap-6' : 'gap-6')}>
         {user ? (
           <>
             <NavLink
               to="/dashboard"
-              className="hidden items-center gap-1.5 rounded-xl border border-[#0f140f] bg-[#0f140f] px-3.5 py-1.5 text-xs font-bold text-[#d4ff32] shadow-xs transition hover:bg-[#212a22] md:inline-flex"
+              className="hidden items-center gap-1.5 rounded-xl border border-brand-lime/40 bg-brand-obsidian px-3.5 py-1.5 text-xs font-bold text-brand-lime shadow-xs transition hover:bg-brand-charcoal md:inline-flex"
             >
               <LayoutDashboard size={14} />
               <span>Dashboard</span>
             </NavLink>
             {currentWorkspace && (
-              <span className="hidden rounded-lg border border-[#d8e6db] bg-[#eef5ee] px-3 py-1 text-xs font-semibold text-[#1c3822] sm:inline-block">
+              <span className="hidden rounded-lg border border-brand-sage bg-brand-sageLight px-3 py-1 text-xs font-semibold text-brand-forest sm:inline-block">
                 {currentWorkspace.name}
               </span>
             )}
             <span
-              className={`rounded-full px-3 py-1 text-xs font-bold ${
+              className={`rounded-full px-2 py-1 text-[10px] font-bold sm:px-3 sm:text-xs ${
                 (currentWorkspace?.role || user.role) === 'ADMIN'
-                  ? 'border border-[#d4ff32]/40 bg-[#0f140f] text-[#d4ff32]'
+                  ? 'border border-brand-lime/40 bg-brand-obsidian text-brand-lime'
                   : (currentWorkspace?.role || user.role) === 'REVIEWER'
-                  ? 'border border-[#f07153]/30 bg-[#fef2ee] text-[#c2410c]'
-                  : 'border border-[#d8e6db] bg-[#eef5ee] text-[#1c3822]'
+                  ? 'border border-brand-coral/30 bg-brand-coralWash text-brand-coralInk'
+                  : 'border border-brand-sage bg-brand-sageLight text-brand-forest'
               }`}
             >
               {currentWorkspace?.role || user.role}
             </span>
-            <div className="flex items-center gap-2">
-              <span className="grid h-9 w-9 place-items-center rounded-full bg-[#0f140f] text-sm font-bold text-[#d4ff32]">
+            <div className="hidden items-center gap-2 sm:flex">
+              <span className="grid h-9 w-9 place-items-center rounded-full bg-brand-obsidian text-sm font-bold text-brand-lime">
                 {user.name.slice(0, 2).toUpperCase()}
               </span>
-              <span className="hidden text-sm font-semibold text-[#0f140f] md:inline-block">
+              <span className="hidden text-sm font-semibold md:inline-block">
                 {user.name}
               </span>
             </div>
             <button
               onClick={logout}
+              aria-label="Log out"
               title="Log out"
-              className="flex items-center gap-1.5 rounded-xl border border-[#e4e8dc] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0f140f] transition hover:bg-[#eef5ee]"
+              className="flex items-center gap-1.5 rounded-xl border border-brand-line bg-white px-3.5 py-1.5 text-xs font-semibold text-brand-obsidian transition hover:bg-brand-sageLight"
             >
               <LogOut size={15} />
               <span className="hidden sm:inline">Log out</span>
@@ -119,28 +130,31 @@ function Header({ isSidebarOpen, onToggleSidebar }) {
           </>
         ) : (
           <div className="flex items-center gap-6">
-            <nav className="hidden items-center gap-6 text-sm font-medium text-[#151c15] md:flex">
-              <a href="#demo-studio" className="transition hover:text-black">
+            <nav className="hidden items-center gap-6 text-sm font-medium lg:flex">
+              <a href="#demo-studio" className="focus-ring rounded underline-offset-4 transition hover:underline">
                 Explore demo
               </a>
-              <a href="#workflow" className="transition hover:text-black">
+              <a href="#workflow" className="focus-ring rounded underline-offset-4 transition hover:underline">
                 Workflow
               </a>
-              <a href="#approach" className="transition hover:text-black">
+              <a href="#approach" className="focus-ring rounded underline-offset-4 transition hover:underline">
                 Our approach
               </a>
             </nav>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-1 sm:gap-3">
               <button
                 type="button"
                 onClick={openLoginDrawer}
-                className="rounded-full px-4 py-2 text-sm font-semibold text-[#151c15] transition hover:bg-[#eef5ee]"
+                className={cn(
+                  'focus-ring whitespace-nowrap rounded-full px-3 py-2 text-sm font-semibold transition sm:px-4',
+                  isLanding ? 'hover:bg-white/10' : 'hover:bg-brand-sageLight'
+                )}
               >
                 Log in
               </button>
               <NavLink
                 to="/signup"
-                className="rounded-full bg-[#d8f45a] px-5 py-2 text-sm font-bold text-[#151c15] shadow-xs transition hover:bg-[#c9e846] active:scale-[0.98]"
+                className="focus-ring whitespace-nowrap rounded-full bg-brand-lime px-4 py-2 text-sm font-bold text-brand-obsidianCard shadow-xs transition hover:bg-brand-limeHover active:scale-[0.98]"
               >
                 Sign up
               </NavLink>
@@ -157,16 +171,8 @@ function Sidebar({ isOpen, onClose }) {
   const { openLoginDrawer } = useLoginDrawer();
   const effectiveRole = currentWorkspace?.role || user?.role;
 
-  // Handle ESC key to close navigation drawer (matches LoginDrawer behavior)
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && isOpen) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  const panelRef = useRef(null);
+  useDialogFocus(panelRef, isOpen, onClose);
 
   const publicLinks = [
     { to: '/', label: 'Home', icon: Home },
@@ -212,31 +218,37 @@ function Sidebar({ isOpen, onClose }) {
       {/* Backdrop overlay (matches LoginDrawer) */}
       <div
         onClick={onClose}
-        className={`fixed inset-0 z-50 bg-[#0f140f]/60 backdrop-blur-xs transition-opacity duration-300 ${
+        className={`fixed inset-0 z-50 bg-brand-obsidian/60 transition-opacity duration-300 ${
           isOpen ? 'opacity-100' : 'pointer-events-none opacity-0'
         }`}
         aria-hidden="true"
       />
 
       {/* Slide-over Left Navigation Drawer (mirrors LoginDrawer from the left) */}
-      <aside
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        tabIndex={-1}
+        data-lenis-prevent
         aria-label="Navigation drawer"
-        aria-hidden={!isOpen}
-        className={`fixed inset-y-0 left-0 z-50 flex w-full max-w-xs flex-col border-r border-[#e4e8dc] bg-[#fbfcf8] p-6 shadow-2xl transition-transform duration-300 ease-in-out ${
+        // React 18 passes `inert` through as a plain attribute, so it needs a string.
+        inert={isOpen ? undefined : ''}
+        className={`fixed inset-y-0 left-0 z-50 flex w-full max-w-xs flex-col border-r border-brand-line bg-brand-paper p-6 shadow-2xl outline-none transition-transform duration-300 ease-in-out ${
           isOpen ? 'translate-x-0' : 'pointer-events-none -translate-x-full'
         }`}
       >
         {/* Drawer Header with Close Button */}
-        <div className="flex items-center justify-between border-b border-[#e4e8dc] pb-4">
+        <div className="flex items-center justify-between border-b border-brand-line pb-4">
           <div className="flex items-center gap-3">
-            <div className="grid h-9 w-9 place-items-center rounded-xl bg-[#d4ff32] text-[#0f140f] shadow-xs">
+            <div className="grid h-9 w-9 place-items-center rounded-xl bg-brand-lime text-brand-obsidian shadow-xs">
               <Check size={18} strokeWidth={2.5} />
             </div>
             <div>
-              <span className="text-sm font-extrabold tracking-tight text-[#0f140f]">
+              <span className="text-sm font-extrabold tracking-tight text-brand-obsidian">
                 BrandCheck
               </span>
-              <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              <span className="block text-[10px] font-bold uppercase tracking-wider text-brand-muted">
                 {user ? currentWorkspace?.name || 'Workspace' : 'Navigation'}
               </span>
             </div>
@@ -247,14 +259,14 @@ function Sidebar({ isOpen, onClose }) {
             onClick={onClose}
             title="Close navigation drawer"
             aria-label="Close navigation drawer"
-            className="rounded-xl border border-[#e4e8dc] bg-white p-2 text-slate-500 transition hover:bg-[#eef5ee] hover:text-[#0f140f] active:scale-95"
+            className="rounded-xl border border-brand-line bg-white p-2 text-brand-muted transition hover:bg-brand-sageLight hover:text-brand-obsidian active:scale-95"
           >
             <X size={18} />
           </button>
         </div>
 
         {/* Scrollable Drawer Navigation */}
-        <div className="flex-1 overflow-y-auto py-5 pr-1">
+        <div className="flex-1 overflow-y-auto overscroll-contain py-5 pr-1">
           <nav className="space-y-1.5" aria-label="Main navigation">
             {links.map((link) => {
               const Icon = link.icon;
@@ -267,7 +279,7 @@ function Sidebar({ isOpen, onClose }) {
                       onClose();
                       link.onClick();
                     }}
-                    className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-600 transition duration-150 hover:bg-[#eef5ee] hover:text-[#0f140f]"
+                    className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-600 transition duration-150 hover:bg-brand-sageLight hover:text-brand-obsidian"
                   >
                     <Icon size={18} />
                     {link.label}
@@ -283,8 +295,8 @@ function Sidebar({ isOpen, onClose }) {
                     cn(
                       'flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition duration-150',
                       isActive
-                        ? 'bg-[#0f140f] text-white shadow-xs'
-                        : 'text-slate-600 hover:bg-[#eef5ee] hover:text-[#0f140f]'
+                        ? 'bg-brand-obsidian text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-brand-sageLight hover:text-brand-obsidian'
                     )
                   }
                 >
@@ -295,14 +307,14 @@ function Sidebar({ isOpen, onClose }) {
             })}
           </nav>
 
-          <div className="mt-8 rounded-2xl border border-[#212a22] bg-[#0f140f] p-4 text-white shadow-md">
+          <div className="mt-8 rounded-2xl border border-brand-charcoal bg-brand-obsidian p-4 text-white shadow-md">
             <p className="text-sm font-bold text-white">Polished before Published</p>
             <p className="mt-1 text-xs leading-5 text-slate-300">
               AI suggestions support your review. Your team makes the final call.
             </p>
           </div>
         </div>
-      </aside>
+      </div>
     </>
   );
 }
@@ -344,7 +356,7 @@ function AppContent() {
 
   return (
     <LoginDrawerContext.Provider value={{ openLoginDrawer, closeLoginDrawer }}>
-      <div className="min-h-screen bg-[#f7f8f3] text-[#0f140f]">
+      <div className="min-h-screen bg-brand-surface text-brand-obsidian">
         <Header isSidebarOpen={sidebarOpen} onToggleSidebar={toggleSidebar} />
         <main className="min-h-[calc(100vh-74px)] min-w-0 px-4 pt-1.5 pb-8 sm:px-8 sm:pt-2 sm:pb-12 lg:px-12">
           <Routes>
@@ -416,7 +428,7 @@ function AppContent() {
 export default function App() {
   return (
     <AuthProvider>
-      <Toaster position="top-right" />
+      <AppToaster />
       <AppContent />
     </AuthProvider>
   );
