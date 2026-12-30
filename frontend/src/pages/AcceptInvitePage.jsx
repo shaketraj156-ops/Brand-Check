@@ -12,6 +12,8 @@ import {
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import api from '../lib/api';
+import FormField from '../components/FormField';
+import { LoadingRegion, Skeleton } from '../components/Skeleton';
 
 const acceptSchema = z
   .object({
@@ -136,33 +138,40 @@ export default function AcceptInvitePage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3">
-        <Loader2 className="h-8 w-8 animate-spin text-[#0f140f]" />
-        <p className="text-sm font-medium text-slate-500">Verifying invitation...</p>
-      </div>
+      <LoadingRegion
+        label="Verifying invitation"
+        className="mx-auto max-w-md rounded-3xl border border-brand-line bg-white p-7 shadow-xs sm:p-9"
+      >
+        <Skeleton className="h-12 w-12 rounded-2xl" />
+        <Skeleton className="mt-5 h-7 w-3/4" />
+        <Skeleton className="mt-3 h-4 w-full" />
+        <Skeleton className="mt-8 h-11 w-full" />
+        <Skeleton className="mt-4 h-11 w-full" />
+        <Skeleton className="mt-4 h-11 w-full" />
+      </LoadingRegion>
     );
   }
 
   if (previewError || !invitation) {
     return (
-      <div className="mx-auto max-w-md rounded-3xl border border-[#f07153]/30 bg-white p-7 text-center shadow-xs sm:p-9">
-        <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-[#fef2ee] text-[#f07153]">
+      <div className="mx-auto max-w-md rounded-3xl border border-brand-coral/30 bg-white p-7 text-center shadow-xs sm:p-9">
+        <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl bg-brand-coralWash text-brand-coralInk">
           <AlertTriangle size={24} />
         </div>
-        <h1 className="text-xl font-bold text-[#0f140f]">Invalid or Expired Invitation</h1>
+        <h1 className="text-xl font-bold text-brand-obsidian">Invalid or Expired Invitation</h1>
         <p className="mt-2 text-sm text-slate-600">
           {previewError || 'This invitation link is invalid, expired, or has already been used.'}
         </p>
         <div className="mt-6 flex justify-center gap-3">
           <NavLink
             to="/?login=true"
-            className="inline-flex items-center gap-2 rounded-xl bg-[#0f140f] px-5 py-2.5 text-xs font-bold text-[#d4ff32] transition hover:bg-[#1a231b]"
+            className="inline-flex items-center gap-2 rounded-xl bg-brand-obsidian px-5 py-2.5 text-xs font-bold text-brand-lime transition hover:bg-brand-obsidianHover"
           >
             Go to Login
           </NavLink>
           <NavLink
             to="/"
-            className="inline-flex items-center gap-2 rounded-xl border border-[#e4e8dc] bg-white px-4 py-2.5 text-xs font-semibold text-[#0f140f] hover:bg-[#fbfcf8]"
+            className="inline-flex items-center gap-2 rounded-xl border border-brand-line bg-white px-4 py-2.5 text-xs font-semibold text-brand-obsidian hover:bg-brand-paper"
           >
             Back to Home
           </NavLink>
@@ -172,37 +181,37 @@ export default function AcceptInvitePage() {
   }
 
   return (
-    <div className="mx-auto max-w-md rounded-3xl border border-[#e4e8dc] bg-white p-7 shadow-xs sm:p-9">
-      <div className="mb-5 grid h-12 w-12 place-items-center rounded-2xl bg-[#0f140f] text-[#d4ff32] shadow-xs">
+    <div className="mx-auto max-w-md rounded-3xl border border-brand-line bg-white p-7 shadow-xs sm:p-9">
+      <div className="mb-5 grid h-12 w-12 place-items-center rounded-2xl bg-brand-obsidian text-brand-lime shadow-xs">
         <ShieldCheck size={24} />
       </div>
 
-      <span className="rounded-md border border-[#d8e6db] bg-[#eef5ee] px-2.5 py-1 text-xs font-bold text-[#1c3822]">
+      <span className="rounded-md border border-brand-sage bg-brand-sageLight px-2.5 py-1 text-xs font-bold text-brand-forest">
         Workspace Invitation
       </span>
 
-      <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-[#0f140f]">
+      <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-brand-obsidian">
         Join {invitation.workspaceName} as {invitation.role}
       </h1>
       <p className="mt-2 text-sm text-slate-600">
         Create your account details below to accept your invitation and join{' '}
-        <strong className="font-semibold text-[#0f140f]">{invitation.workspaceName}</strong>.
+        <strong className="font-semibold text-brand-obsidian">{invitation.workspaceName}</strong>.
       </p>
 
-      <div className="mt-4 rounded-xl border border-[#e4e8dc] bg-[#fbfcf8] p-3.5 text-xs text-slate-600">
+      <div className="mt-4 rounded-xl border border-brand-line bg-brand-paper p-3.5 text-xs text-slate-600">
         Invitation for:{' '}
-        <strong className="font-semibold text-[#0f140f]">{invitation.email}</strong>
+        <strong className="font-semibold text-brand-obsidian">{invitation.email}</strong>
       </div>
 
       {submitError && (
         <div
           role="alert"
-          className="mt-4 rounded-xl border border-[#f07153]/40 bg-[#fef2ee] p-3.5 text-xs text-[#9a3412]"
+          className="mt-4 rounded-xl border border-brand-coral/40 bg-brand-coralWash p-3.5 text-xs text-brand-coralDeep"
         >
           <p className="font-semibold">{submitError}</p>
           <NavLink
             to={`/?login=true&email=${encodeURIComponent(invitation.email)}`}
-            className="mt-2 inline-block font-bold text-[#0f140f] underline"
+            className="mt-2 inline-block font-bold text-brand-obsidian underline"
           >
             Go to Login
           </NavLink>
@@ -210,64 +219,37 @@ export default function AcceptInvitePage() {
       )}
 
       <form className="mt-6 space-y-4" onSubmit={handleSubmit(onSubmit)} noValidate>
-        <div>
-          <label className="block text-sm font-semibold text-[#0f140f]">
-            Full Name
-            <input
-              className="mt-1 w-full rounded-xl border border-[#e4e8dc] bg-white px-3.5 py-2.5 text-sm text-[#0f140f] placeholder-slate-400 outline-none transition focus:border-[#0f140f] focus:ring-2 focus:ring-[#d4ff32]/30"
-              type="text"
-              autoComplete="name"
-              placeholder="e.g. Jane Doe"
-              {...register('name')}
-            />
-          </label>
-          {errors.name && (
-            <p className="mt-1 text-xs font-medium text-[#f07153]">{errors.name.message}</p>
-          )}
-        </div>
-
-        <div>
-          <label className="block text-sm font-semibold text-[#0f140f]">
-            Password
-            <input
-              className="mt-1 w-full rounded-xl border border-[#e4e8dc] bg-white px-3.5 py-2.5 text-sm text-[#0f140f] placeholder-slate-400 outline-none transition focus:border-[#0f140f] focus:ring-2 focus:ring-[#d4ff32]/30"
-              type="password"
-              autoComplete="new-password"
-              placeholder="Minimum 8 characters"
-              {...register('password')}
-            />
-          </label>
-          {errors.password && (
-            <p className="mt-1 text-xs font-medium text-[#f07153]">{errors.password.message}</p>
-          )}
-        </div>
-
-        <div>
-          <label className="block text-sm font-semibold text-[#0f140f]">
-            Confirm Password
-            <input
-              className="mt-1 w-full rounded-xl border border-[#e4e8dc] bg-white px-3.5 py-2.5 text-sm text-[#0f140f] placeholder-slate-400 outline-none transition focus:border-[#0f140f] focus:ring-2 focus:ring-[#d4ff32]/30"
-              type="password"
-              autoComplete="new-password"
-              placeholder="••••••••"
-              {...register('confirmPassword')}
-            />
-          </label>
-          {errors.confirmPassword && (
-            <p className="mt-1 text-xs font-medium text-[#f07153]">
-              {errors.confirmPassword.message}
-            </p>
-          )}
-        </div>
+        <FormField
+          label="Full name"
+          autoComplete="name"
+          placeholder="e.g. Jane Doe"
+          error={errors.name?.message}
+          {...register('name')}
+        />
+        <FormField
+          label="Password"
+          type="password"
+          autoComplete="new-password"
+          hint="At least 8 characters"
+          error={errors.password?.message}
+          {...register('password')}
+        />
+        <FormField
+          label="Confirm password"
+          type="password"
+          autoComplete="new-password"
+          error={errors.confirmPassword?.message}
+          {...register('confirmPassword')}
+        />
 
         <button
           type="submit"
           disabled={isSubmitting}
-          className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[#d4ff32] px-4 py-3 text-sm font-bold text-[#0f140f] shadow-xs transition hover:bg-[#bfe818] active:scale-[0.98] disabled:opacity-60"
+          className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-brand-lime px-4 py-3 text-sm font-bold text-brand-obsidian shadow-xs transition hover:bg-brand-limeHover active:scale-[0.98] disabled:opacity-60"
         >
           {isSubmitting ? (
             <>
-              <Loader2 className="h-4 w-4 animate-spin text-[#0f140f]" />
+              <Loader2 className="h-4 w-4 animate-spin text-brand-obsidian" />
               <span>Joining Workspace...</span>
             </>
           ) : (

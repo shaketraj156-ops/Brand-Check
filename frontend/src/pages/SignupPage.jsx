@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { NavLink, useNavigate, useSearchParams } from 'react-router-dom';
 import { ShieldCheck, Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import FormField from '../components/FormField';
 
 const signupSchema = z
   .object({
@@ -32,6 +33,7 @@ export default function SignupPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState(null);
 
   const emailParam = searchParams.get('email') || '';
   const tokenParam = searchParams.get('token') || '';
@@ -60,6 +62,7 @@ export default function SignupPage() {
 
   const onSubmit = async (data) => {
     setIsSubmitting(true);
+    setSubmitError(null);
     try {
       const result = await signup({
         name: data.name,
@@ -74,6 +77,8 @@ export default function SignupPage() {
         } else {
           navigate('/dashboard/admin');
         }
+      } else {
+        setSubmitError(result.error);
       }
     } finally {
       setIsSubmitting(false);
@@ -81,21 +86,28 @@ export default function SignupPage() {
   };
 
   return (
-    <section className="glass-card-3d mx-auto w-full max-w-md rounded-3xl border border-[#e4e8dc] bg-white p-7 shadow-xl sm:p-9">
-      <div className="mb-5 grid h-12 w-12 place-items-center rounded-2xl bg-[#0f140f] text-[#d4ff32] shadow-md">
+    <section className="mx-auto my-4 w-full max-w-md rounded-3xl border border-brand-line bg-white p-6 shadow-xl sm:my-8 sm:p-9">
+      <div className="mb-5 grid h-12 w-12 place-items-center rounded-2xl bg-brand-obsidian text-brand-lime shadow-md">
         <ShieldCheck size={24} />
       </div>
-      <h1 className="text-2xl font-extrabold tracking-tight text-[#0f140f] sm:text-3xl">
+      <h1 className="text-2xl font-extrabold tracking-tight text-brand-obsidian sm:text-3xl">
         Create your account
       </h1>
       <p className="mt-2 text-sm leading-6 text-slate-600">
-        Polished before Published — get your team started with brand confident content.
+        Set up a workspace, add your brand knowledge and check your first draft.
       </p>
 
       {tokenParam && (
-        <div className="mt-4 rounded-xl border border-[#d8e6db] bg-[#eef5ee] p-3 text-xs font-semibold text-[#1c3822]">
+        <div className="mt-4 rounded-xl border border-brand-sage bg-brand-sageLight p-3 text-xs font-semibold text-brand-forest">
           You are signing up to accept a workspace invitation.
         </div>
+      )}
+
+      {/* The toast already announces this; the copy here stays put. */}
+      {submitError && (
+        <p className="mt-4 rounded-xl border border-brand-coral/40 bg-brand-coralWash p-3 text-sm font-semibold text-brand-coralDeep">
+          {submitError}
+        </p>
       )}
 
       <form
@@ -103,98 +115,54 @@ export default function SignupPage() {
         onSubmit={handleSubmit(onSubmit)}
         noValidate
       >
-        <div>
-          <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">
-            Full Name
-            <input
-              className="form-input"
-              type="text"
-              autoComplete="name"
-              placeholder="e.g. Jane Doe"
-              {...register('name')}
-            />
-          </label>
-          {errors.name && (
-            <p className="mt-1 text-xs font-semibold text-[#f07153]">{errors.name.message}</p>
-          )}
-        </div>
-
-        <div>
-          <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">
-            Work Email
-            <input
-              className="form-input"
-              type="email"
-              autoComplete="email"
-              placeholder="you@company.com"
-              {...register('email')}
-            />
-          </label>
-          {errors.email && (
-            <p className="mt-1 text-xs font-semibold text-[#f07153]">{errors.email.message}</p>
-          )}
-        </div>
-
-        <div>
-          <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">
-            Workspace Name
-            <input
-              className="form-input"
-              type="text"
-              placeholder="e.g. Acme Marketing"
-              {...register('workspaceName')}
-            />
-          </label>
-          {errors.workspaceName && (
-            <p className="mt-1 text-xs font-semibold text-[#f07153]">
-              {errors.workspaceName.message}
-            </p>
-          )}
-        </div>
-
-        <div>
-          <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">
-            Password
-            <input
-              className="form-input"
-              type="password"
-              autoComplete="new-password"
-              placeholder="••••••••"
-              {...register('password')}
-            />
-          </label>
-          {errors.password && (
-            <p className="mt-1 text-xs font-semibold text-[#f07153]">
-              {errors.password.message}
-            </p>
-          )}
-        </div>
-
-        <div>
-          <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">
-            Confirm Password
-            <input
-              className="form-input"
-              type="password"
-              autoComplete="new-password"
-              placeholder="••••••••"
-              {...register('confirmPassword')}
-            />
-          </label>
-          {errors.confirmPassword && (
-            <p className="mt-1 text-xs font-semibold text-[#f07153]">
-              {errors.confirmPassword.message}
-            </p>
-          )}
-        </div>
+        <FormField
+          label="Full name"
+          autoComplete="name"
+          placeholder="e.g. Jane Doe"
+          error={errors.name?.message}
+          {...register('name')}
+        />
+        <FormField
+          label="Work email"
+          type="email"
+          autoComplete="email"
+          placeholder="you@company.com"
+          error={errors.email?.message}
+          {...register('email')}
+        />
+        <FormField
+          label="Workspace name"
+          autoComplete="organization"
+          placeholder="e.g. Acme Marketing"
+          error={errors.workspaceName?.message}
+          {...register('workspaceName')}
+        />
+        <FormField
+          label="Password"
+          type="password"
+          autoComplete="new-password"
+          hint="At least 8 characters"
+          error={errors.password?.message}
+          {...register('password')}
+        />
+        <FormField
+          label="Confirm password"
+          type="password"
+          autoComplete="new-password"
+          error={errors.confirmPassword?.message}
+          {...register('confirmPassword')}
+        />
 
         <button
           type="submit"
           disabled={isSubmitting}
-          className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-[#d4ff32] px-4 py-3.5 text-sm font-extrabold text-[#0f140f] shadow-sm transition duration-150 hover:bg-[#bfe818] active:scale-[0.98] disabled:opacity-60"
+          className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-brand-lime px-4 py-3.5 text-sm font-extrabold text-brand-obsidian shadow-sm transition duration-150 hover:bg-brand-limeHover active:scale-[0.98] disabled:opacity-60"
         >
           {isSubmitting ? (
-            <Loader2 className="h-5 w-5 animate-spin text-[#0f140f]" />
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span>Creating your workspace...</span>
+            </>
           ) : (
             'Create account & workspace'
           )}
@@ -205,7 +173,7 @@ export default function SignupPage() {
         Already have an account?{' '}
         <NavLink
           to="/?login=true"
-          className="font-bold text-[#0f140f] underline decoration-[#d4ff32] decoration-2 underline-offset-4 hover:text-black"
+          className="font-bold text-brand-obsidian underline decoration-brand-lime decoration-2 underline-offset-4 hover:text-black"
         >
           Sign in
         </NavLink>
